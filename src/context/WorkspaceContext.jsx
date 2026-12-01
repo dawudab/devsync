@@ -13,14 +13,14 @@ const ACTIVE_KEY = 'devsync:active-workspace';
  * Supports optimistic workspace injection on creation/join so navigation never stalls waiting for snapshots.
  */
 export function WorkspaceProvider({ children }) {
-  const { user } = useAuth();
+  const { user, isSuperAdmin, isSuspended } = useAuth();
   const [workspaces, setWorkspaces] = useState(null);
   const [activeId, setActiveId] = useState(() => localStorage.getItem(ACTIVE_KEY));
   const [workspace, setWorkspace] = useState(undefined);
   const [optimisticWorkspaces, setOptimisticWorkspaces] = useState({});
 
   useEffect(() => {
-    if (!user) {
+    if (!user || isSuperAdmin || isSuspended) {
       setWorkspaces(null);
       setOptimisticWorkspaces({});
       return;
@@ -38,7 +38,7 @@ export function WorkspaceProvider({ children }) {
       clearTimeout(timer);
       unsub?.();
     };
-  }, [user]);
+  }, [user, isSuperAdmin, isSuspended]);
 
   const mergedWorkspaces = useMemo(() => {
     const optList = Object.values(optimisticWorkspaces);

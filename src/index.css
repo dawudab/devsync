@@ -6,19 +6,39 @@
   html {
     -webkit-tap-highlight-color: transparent;
     text-size-adjust: 100%;
+    scroll-behavior: smooth;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   }
-  html[dir='rtl'] body {
-    font-family: 'Cairo', 'Inter', system-ui, -apple-system, sans-serif;
+
+  body {
+    @apply min-h-dvh bg-ink-50 font-sans text-ink-900 selection:bg-brand-100 selection:text-brand-900;
+    overscroll-behavior-y: none;
   }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: 'Space Grotesk', 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: -0.025em;
+  }
+
+  html[dir='rtl'] body,
+  html[dir='rtl'] h1,
+  html[dir='rtl'] h2,
+  html[dir='rtl'] h3,
+  html[dir='rtl'] .font-display {
+    font-family: 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    letter-spacing: 0;
+  }
+
   html[dir='rtl'] code,
+  html[dir='rtl'] pre,
   html[dir='rtl'] .font-mono {
     direction: ltr;
     unicode-bidi: isolate;
   }
-  body {
-    @apply min-h-dvh font-sans;
-    overscroll-behavior-y: none;
-  }
+
   button,
   a {
     touch-action: manipulation;
@@ -31,6 +51,15 @@
   textarea,
   select {
     font-size: 16px !important;
+  }
+}
+
+@layer components {
+  .surface-card {
+    @apply rounded-3xl bg-white shadow-card ring-1 ring-ink-200/70 transition-shadow duration-200;
+  }
+  .surface-card-interactive {
+    @apply rounded-3xl bg-white shadow-card ring-1 ring-ink-200/70 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-card-hover hover:ring-brand-200/80;
   }
 }
 

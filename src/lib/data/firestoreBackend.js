@@ -3,6 +3,7 @@ import {
   GoogleAuthProvider,
   onAuthStateChanged,
   signInAnonymously,
+  signInWithCustomToken,
   signInWithPopup,
   signInWithRedirect,
   signOut as fbSignOut,
@@ -32,16 +33,36 @@ import {
 import { httpsCallable } from 'firebase/functions';
 import { getFirebase } from '@/config/firebase';
 import { creatorRoleFor, validateSelfRoleChange } from '@shared/roles.js';
+import {
+  canAddWorkspaceMember,
+  canCreateWorkspace,
+  getPlanEntitlements,
+  normalizeAccountStatus,
+  normalizePlan,
+  resolveEffectivePlan,
+} from '@shared/plans.js';
 import { normalizeEmail, normalizeWhatsapp } from '@/lib/contact';
 import { generateInviteCode, generateShortInviteCode } from './ids';
 
 function toPlain(snap) {
   const data = snap.data({ serverTimestamps: 'estimate' });
   const out = { id: snap.id, ...data };
-  for (const key of ['createdAt', 'updatedAt', 'receivedAt', 'connectedAt', 'approvedAt', 'loggedAt', 'joinedAt', 'lastSeen']) {
+  for (const key of [
+    'createdAt',
+    'updatedAt',
+    'receivedAt',
+    'connectedAt',
+    'approvedAt',
+    'loggedAt',
+    'joinedAt',
+    'lastSeen',
+    'lastLoginAt',
+  ]) {
     if (data?.[key]?.toMillis) out[key] = data[key].toMillis();
   }
-  if (data?.github?.connectedAt?.toMillis) out.github = { ...data.github, connectedAt: data.github.connectedAt.toMillis() };
+  if (data?.github?.connectedAt?.toMillis) {
+    out.github = { ...data.github, connectedAt: data.github.connectedAt.toMillis() };
+  }
   return out;
 }
 
@@ -67,10 +88,24 @@ export function createFirestoreBackend() {
 
     onAuthChange(cb) {
       getRedirectResult(auth).catch(() => {});
-      return onAuthStateChanged(auth, (u) =>
-        cb(u ? { uid: u.uid, displayName: u.displayName || 'Guest', email: u.email || null, photoURL: u.photoURL, isAnonymous: u.isAnonymous } : null),
-      );
+      return onAuthStateChanged(auth, async (u) => {
+        if (!u) {
+          cb(null);
+          return;
+        }
+        const tokenResult = await u.getIdTokenResult().catch(() => null);
+        const isSuperAdmin = Boolean(tokenResult?.claims?.admin);
+        cb({
+          uid: u.uid,
+          displayName: u.displayName || (isSuperAdmin ? 'Super Admin' : 'Guest'),
+          email: u.email || null,
+          photoURL: u.photoURL || null,
+          isAnonymous: u.isAnonymous,
+          isSuperAdmin,
+        });
+      });
     },
+
     async signInWithGoogle() {
       const provider = new GoogleAuthProvider();
       try {
@@ -83,24 +118,103 @@ export function createFirestoreBackend() {
         throw err;
       }
     },
+
     async signInAsGuest(name) {
       const cred = await signInAnonymously(auth);
       if (name) await updateProfile(cred.user, { displayName: name });
     },
+
+    async adminLogin({ username, password }) {
+      const cleanUser = String(username || '').trim();
+      const cleanPass = String(password || '');
+      if (!cleanUser || !cleanPass) {
+        throw new Error('Enter both admin username and password');
+      }
+      try {
+        const { token } = await call('adminLogin', { username: cleanUser, password: cleanPass });
+        if (!token) throw new Error('Failed to issue Super Admin token');
+        const cred = await signInWithCustomToken(auth, token);
+        await cred.user.getIdToken(true);
+        return { ok: true };
+      } catch (err) {
+        if (err?.code === 'functions/internal' || err?.code === 'functions/not-found') {
+          throw new Error(
+            'Admin login Cloud Function is not reachable. Deploy functions & set ADMIN_PASSWORD secret (see functions/.env.example).',
+          );
+        }
+        throw err;
+      }
+    },
+
     signOut: () => fbSignOut(auth),
+
+    async ensureUserAccount(user) {
+      if (!user || user.isSuperAdmin) return;
+      const userRef = doc(db, 'users', user.uid);
+      try {
+        const snap = await getDoc(userRef);
+        if (!snap.exists()) {
+          await setDoc(userRef, {
+            workspaceIds: [],
+            plan: 'free',
+            status: 'active',
+            displayName: user.displayName || 'Member',
+            email: user.email || null,
+            photoURL: user.photoURL || null,
+            createdAt: serverTimestamp(),
+            lastLoginAt: serverTimestamp(),
+          });
+        } else if (snap.data()?.status !== 'suspended') {
+          await updateDoc(userRef, {
+            displayName: user.displayName || snap.data().displayName || 'Member',
+            email: user.email || snap.data().email || null,
+            photoURL: user.photoURL || snap.data().photoURL || null,
+            lastLoginAt: serverTimestamp(),
+          }).catch(() => {});
+        }
+      } catch {
+        // Ignore transient offline errors; snapshot listener will keep state in sync.
+      }
+    },
+
+    subscribeUserAccount(uid, cb) {
+      return onSnapshot(
+        doc(db, 'users', uid),
+        (snap) => {
+          const d = snap.exists() ? toPlain(snap) : null;
+          cb({
+            uid,
+            plan: normalizePlan(d?.plan),
+            status: normalizeAccountStatus(d?.status),
+            workspaceIds: d?.workspaceIds || [],
+            displayName: d?.displayName || null,
+            email: d?.email || null,
+          });
+        },
+        () => cb({ uid, plan: 'free', status: 'active', workspaceIds: [] }),
+      );
+    },
 
     async updateUserProfile(user, { displayName, title = '', whatsapp = '', email = '' }, workspaceIds = []) {
       const cleanName = (displayName || '').trim() || user.displayName || 'Member';
       if (auth.currentUser && auth.currentUser.displayName !== cleanName) {
         await updateProfile(auth.currentUser, { displayName: cleanName });
       }
+      const cleanMail = normalizeEmail(email);
       const profileEntry = {
         name: cleanName,
         title: (title || '').trim().slice(0, 80),
         whatsapp: normalizeWhatsapp(whatsapp),
-        email: normalizeEmail(email),
+        email: cleanMail,
       };
-      await Promise.all(workspaceIds.map((wsId) => updateDoc(ws(wsId), { [`profiles.${user.uid}`]: profileEntry })));
+      await Promise.all([
+        ...workspaceIds.map((wsId) => updateDoc(ws(wsId), { [`profiles.${user.uid}`]: profileEntry })),
+        updateDoc(doc(db, 'users', user.uid), {
+          displayName: cleanName,
+          email: cleanMail || user.email || null,
+          updatedAt: serverTimestamp(),
+        }).catch(() => {}),
+      ]);
       return { displayName: cleanName };
     },
 
@@ -139,6 +253,7 @@ export function createFirestoreBackend() {
         doc(db, 'users', uid),
         (snap) => {
           stopInner();
+          if (snap.data()?.status === 'suspended') return cb([]);
           const ids = (snap.data()?.workspaceIds || []).slice(0, 50);
           if (!ids.length) return cb([]);
           const results = new Map();
@@ -178,6 +293,28 @@ export function createFirestoreBackend() {
     },
 
     async createWorkspace(user, name, creatorRole = 'owner', extras = {}) {
+      const userRef = doc(db, 'users', user.uid);
+      const userSnap = await getDoc(userRef);
+      const userData = userSnap.exists() ? userSnap.data() : null;
+      if (userData?.status === 'suspended') {
+        throw new Error('Your account has been suspended');
+      }
+      const userPlan = normalizePlan(userData?.plan);
+      const limits = getPlanEntitlements(userPlan);
+      const existingIds = (userData?.workspaceIds || []).slice(0, 50);
+      if (existingIds.length > 0) {
+        const wsSnaps = await Promise.all(existingIds.map((id) => getDoc(ws(id)).catch(() => null)));
+        const ownedCount = wsSnaps.filter((s) => {
+          const r = s?.exists?.() ? s.data()?.members?.[user.uid] : null;
+          return r === 'owner' || r === 'lead_dev';
+        }).length;
+        if (!canCreateWorkspace(userPlan, ownedCount)) {
+          throw new Error(
+            `Free Plan Limit (${ownedCount}/${limits.maxWorkspaces} Workspace) — Pro ($20/mo) Coming Soon`,
+          );
+        }
+      }
+
       // Developers who create a workspace become its Lead Dev so they immediately control the master repo.
       const role = creatorRoleFor(creatorRole);
       const displayName = user.displayName || (role === 'owner' ? 'Owner' : 'Lead Developer');
@@ -203,7 +340,19 @@ export function createFirestoreBackend() {
         displayName,
         joinedAt: serverTimestamp(),
       });
-      batch.set(doc(db, 'users', user.uid), { workspaceIds: arrayUnion(ref.id) }, { merge: true });
+      if (userSnap.exists()) {
+        batch.update(userRef, { workspaceIds: arrayUnion(ref.id) });
+      } else {
+        batch.set(userRef, {
+          workspaceIds: [ref.id],
+          plan: 'free',
+          status: 'active',
+          displayName,
+          email: user.email || null,
+          photoURL: user.photoURL || null,
+          createdAt: serverTimestamp(),
+        });
+      }
       await batch.commit();
       return ref.id;
     },
@@ -248,6 +397,17 @@ export function createFirestoreBackend() {
     },
 
     async createInvite(wsId, workspaceName, role, creatorUid) {
+      const [wsSnap, userSnap] = await Promise.all([
+        getDoc(ws(wsId)),
+        getDoc(doc(db, 'users', creatorUid)).catch(() => null),
+      ]);
+      if (wsSnap.exists()) {
+        const wsData = wsSnap.data();
+        const wsPlan = resolveEffectivePlan(wsData?.plan, userSnap?.data?.()?.plan);
+        if (!canAddWorkspaceMember(wsPlan, Object.keys(wsData?.members || {}).length)) {
+          throw new Error('Free plan workspaces support up to 3 members (Pro — Coming Soon)');
+        }
+      }
       const code = generateShortInviteCode();
       await setDoc(doc(db, 'invites', code), {
         code,
@@ -417,5 +577,12 @@ export function createFirestoreBackend() {
     },
 
     simulateEvent: (wsId) => call('simulateEvent', { workspaceId: wsId }),
+
+    // ---- Super Admin Callables (require request.auth.token.admin === true) ----------------------
+    adminGetDashboard: () => call('adminGetDashboard', {}),
+    adminSetUserPlan: (uid, plan) => call('adminSetUserPlan', { uid, plan }),
+    adminSetUserStatus: (uid, status) => call('adminSetUserStatus', { uid, status }),
+    adminDeleteUser: (uid) => call('adminDeleteUser', { uid }),
+    adminDeleteWorkspace: (wsId) => call('adminDeleteWorkspace', { workspaceId: wsId }),
   };
 }

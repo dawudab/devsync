@@ -3,7 +3,7 @@
  * real time via BroadcastChannel, so you can keep Owner View and Developer View open side by side.
  * Paths mirror Firestore: "workspaces/{id}/updates/{id}".
  */
-const STORAGE_KEY = 'devsync:demo-db:v2';
+const STORAGE_KEY = 'devsync:demo-db:v3';
 const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('devsync-demo') : null;
 
 let docs = load();

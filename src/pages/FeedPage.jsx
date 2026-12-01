@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Inbox, Rocket, Hammer, ClipboardList, Eye, RefreshCw } from 'lucide-react';
+import { Inbox, Rocket, Hammer, ClipboardList, Eye, RefreshCw, Lock } from 'lucide-react';
 import { Github } from '@/components/ui/GithubIcon';
 import { backend } from '@/lib/data';
 import { useNow } from '@/hooks/useNow';
+import { usePlan } from '@/hooks/usePlan';
 import { isFromMasterRepo } from '@shared/master-repo.js';
 import { useAuth } from '@/context/AuthContext';
 import { useWorkspace } from '@/context/WorkspaceContext';
@@ -18,6 +19,7 @@ import { DeletionRequestBanner } from '@/components/settings/DeleteProjectSheet'
 import { SimulateEventButton } from '@/components/dev/SimulateEventButton';
 import { CardSkeleton, EmptyState } from '@/components/ui/Feedback';
 import { Button } from '@/components/ui/Button';
+import { Badge } from '@/components/ui/Badge';
 import { PageHeader } from '@/components/layout/AppShell';
 import { cn, deliveryStatus, greeting } from '@/lib/utils';
 
@@ -73,6 +75,7 @@ function OwnerOverview({ updates, tickets }) {
 export function FeedPage() {
   const { user } = useAuth();
   const { workspace, workspaceId, isDeveloper, isLeadDev } = useWorkspace();
+  const { limits } = usePlan();
   const { t, lang } = useLanguage();
   const toast = useToast();
   const { updates: rawUpdates, loading } = useFeed();
@@ -91,7 +94,16 @@ export function FeedPage() {
   }, [highlightId, loading]);
 
   const updates = useMemo(() => rawUpdates.filter((u) => isFromMasterRepo(workspace, u)), [rawUpdates, workspace]);
-  const visible = useMemo(() => (filter === 'all' ? updates : updates.filter((u) => u.summary?.impact === filter)), [updates, filter]);
+  const filteredUpdates = useMemo(
+    () => (filter === 'all' ? updates : updates.filter((u) => u.summary?.impact === filter)),
+    [updates, filter],
+  );
+  const feedCap = limits.feedHistoryLimit;
+  const visible = useMemo(
+    () => (feedCap ? filteredUpdates.slice(0, feedCap) : filteredUpdates),
+    [filteredUpdates, feedCap],
+  );
+  const hiddenUpdatesCount = feedCap ? Math.max(0, filteredUpdates.length - feedCap) : 0;
   const repo = workspace?.github?.selectedRepo;
 
   const handleRegenerateAll = async () => {
@@ -208,15 +220,37 @@ export function FeedPage() {
                 {updates.length ? t('feed.tryFilter') : t('feed.waitingFirstDesc')}
               </EmptyState>
             ) : (
-              visible.map((u, i) => (
-                <FeedCard
-                  key={u.id}
-                  update={u}
-                  highlighted={u.id === highlightId}
-                  forceOwnerView={ownerPreview}
-                  style={{ animationDelay: `${Math.min(i, 6) * 40}ms` }}
-                />
-              ))
+              <>
+                {visible.map((u, i) => (
+                  <FeedCard
+                    key={u.id}
+                    update={u}
+                    highlighted={u.id === highlightId}
+                    forceOwnerView={ownerPreview}
+                    style={{ animationDelay: `${Math.min(i, 6) * 40}ms` }}
+                  />
+                ))}
+                {feedCap && (hiddenUpdatesCount > 0 || visible.length >= feedCap) && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-white p-5 shadow-card ring-1 ring-ink-200/80">
+                    <div className="flex items-start gap-3">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-600 ring-1 ring-brand-200">
+                        <Lock className="h-4 w-4" />
+                      </span>
+                      <div>
+                        <p className="text-sm font-semibold text-ink-900">{t('plan.feedHistoryLockedTitle')}</p>
+                        {hiddenUpdatesCount > 0 && (
+                          <p className="mt-0.5 text-xs text-ink-500">
+                            {t('plan.feedHistoryLockedDesc', { hidden: hiddenUpdatesCount })}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <Badge tone="brand" icon={Lock}>
+                      {t('plan.proComingSoonBadge')}
+                    </Badge>
+                  </div>
+                )}
+              </>
             )}
           </section>
         </div>

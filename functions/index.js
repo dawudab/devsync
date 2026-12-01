@@ -14,3 +14,11 @@ export {
   translatePreview,
   simulateEvent,
 } from './src/callables.js';
+export { adminLogin } from './src/adminAuth.js';
+export {
+  adminGetDashboard,
+  adminSetUserPlan,
+  adminSetUserStatus,
+  adminDeleteUser,
+  adminDeleteWorkspace,
+} from './src/adminCallables.js';

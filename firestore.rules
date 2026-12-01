@@ -1,11 +1,13 @@
 rules_version = '2';
 
-// DevSync multi-tenant 5-role RBAC security model
+// DevSync multi-tenant 5-role RBAC + 3-tier subscription + Super Admin security model
 // - Every tenant lives under /workspaces/{workspaceId}. Access is granted only when the caller's
 //   uid is a key of that workspace's `members` map with a role in:
-//   'owner' | 'lead_dev' (max 3 per workspace) | 'developer' | 'team_member' | 'investor'.
-// - Feed updates, webhook logs, installation links and repo locks are written by Cloud Functions,
-//   while only `lead_dev` can delete feed updates/events or modify the master repo connection.
+//   'owner' | 'lead_dev' (max 3 per workspace) | 'developer' | 'team_member' | 'investor',
+//   AND the caller's user profile is not suspended (`status != 'suspended'`).
+// - `plan` ('free' | 'pro' | 'agency') and `status` ('active' | 'suspended') on /users/{uid}
+//   can NEVER be escalated or modified by non-admin users; only Super Admin (`request.auth.token.admin == true`)
+//   or server Admin SDK can modify them.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -13,12 +15,23 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isSuperAdmin() {
+      return request.auth != null && request.auth.token.admin == true;
+    }
+
+    function isNotSuspended() {
+      return signedIn() && (
+        !exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('status', 'active') != 'suspended'
+      );
+    }
+
     function wsData(wsId) {
       return get(/databases/$(database)/documents/workspaces/$(wsId)).data;
     }
 
     function isMember(wsId) {
-      return signedIn() && request.auth.uid in wsData(wsId).members;
+      return signedIn() && isNotSuspended() && request.auth.uid in wsData(wsId).members;
     }
 
     function roleIn(wsId) {
@@ -49,6 +62,18 @@ service cloud.firestore {
       return ['lead_dev', 'developer'];
     }
 
+    function allowedUserKeys() {
+      return [
+        'workspaceIds', 'plan', 'status',
+        'displayName', 'email', 'photoURL',
+        'createdAt', 'updatedAt', 'lastLoginAt'
+      ];
+    }
+
+    function validWorkspaceIdsField(data) {
+      return !('workspaceIds' in data) || (data.workspaceIds is list && data.workspaceIds.size() <= 50);
+    }
+
     // Counts how many members hold the 'lead_dev' role in a workspace `members` map (strict max 3).
     function leadDevCount(membersMap) {
       return membersMap.values().removeAll(['owner', 'developer', 'team_member', 'investor']).size();
@@ -61,14 +86,43 @@ service cloud.firestore {
         : leadDevCount(wsData(wsId).members) < 3;
     }
 
-    // Per-user index of workspace IDs. Joining someone else's workspace goes through the
-    // joinWorkspace function; listing an ID you are not a member of grants nothing.
+    // Per-user profile, workspace index, and server-governed plan/status fields.
     match /users/{uid} {
-      allow read: if signedIn() && request.auth.uid == uid;
-      allow create, update: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['workspaceIds'])
-        && request.resource.data.workspaceIds is list
-        && request.resource.data.workspaceIds.size() <= 50;
+      allow read: if isSuperAdmin() || (signedIn() && request.auth.uid == uid);
+
+      allow create: if isSuperAdmin() || (
+        signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(allowedUserKeys())
+        && validWorkspaceIdsField(request.resource.data)
+        && (!('plan' in request.resource.data) || request.resource.data.plan == 'free')
+        && (!('status' in request.resource.data) || request.resource.data.status == 'active')
+      );
+
+      allow update: if isSuperAdmin() || (
+        signedIn()
+        && request.auth.uid == uid
+        && isNotSuspended()
+        && request.resource.data.keys().hasOnly(allowedUserKeys())
+        && validWorkspaceIdsField(request.resource.data)
+        && (
+          ('plan' in resource.data)
+            ? ('plan' in request.resource.data && request.resource.data.plan == resource.data.plan)
+            : (!('plan' in request.resource.data) || request.resource.data.plan == 'free')
+        )
+        && (
+          ('status' in resource.data)
+            ? ('status' in request.resource.data && request.resource.data.status == resource.data.status)
+            : (!('status' in request.resource.data) || request.resource.data.status == 'active')
+        )
+      );
+
+      allow delete: if isSuperAdmin();
+    }
+
+    // Server-side brute-force rate limit buckets for adminLogin.
+    match /_adminRateLimits/{ipKey} {
+      allow read, write: if false;
     }
 
     // installationId -> workspaceId mapping. Server only.
@@ -83,8 +137,9 @@ service cloud.firestore {
 
     // 6-character role-locked invite tokens. Joining goes through joinWorkspace Cloud Function.
     match /invites/{code} {
-      allow read: if isMember(resource.data.workspaceId);
+      allow read: if isSuperAdmin() || isMember(resource.data.workspaceId);
       allow create: if signedIn()
+        && isNotSuspended()
         && isMember(request.resource.data.workspaceId)
         && request.resource.data.keys().hasOnly(['code', 'workspaceId', 'workspaceName', 'role', 'createdBy', 'usedBy', 'createdAt'])
         && request.resource.data.code == code
@@ -96,20 +151,24 @@ service cloud.firestore {
         && roleIn(request.resource.data.workspaceId) in ['owner', 'lead_dev', 'developer']
         && (request.resource.data.role != 'owner' || roleIn(request.resource.data.workspaceId) == 'lead_dev')
         && (request.resource.data.role != 'lead_dev' || roleIn(request.resource.data.workspaceId) in adminRoles());
-      allow delete: if isMember(resource.data.workspaceId)
-        && (roleIn(resource.data.workspaceId) in adminRoles() || resource.data.createdBy == request.auth.uid);
+      allow delete: if isSuperAdmin() || (
+        isMember(resource.data.workspaceId)
+        && (roleIn(resource.data.workspaceId) in adminRoles() || resource.data.createdBy == request.auth.uid)
+      );
       allow update: if false;
     }
 
     match /workspaces/{wsId} {
-      allow read: if signedIn() && request.auth.uid in resource.data.members;
+      allow read: if isSuperAdmin() || (signedIn() && isNotSuspended() && request.auth.uid in resource.data.members);
 
       allow create: if signedIn()
+        && isNotSuspended()
         && request.resource.data.keys().hasOnly([
-          'name', 'ownerId', 'members', 'profiles', 'inviteCode', 'ticketCounter',
+          'name', 'ownerId', 'plan', 'members', 'profiles', 'inviteCode', 'ticketCounter',
           'github', 'masterRepoId', 'masterRepoFullName',
           'businessProfile', 'workspaceLinks', 'deletionRequest', 'createdAt'
         ])
+        && (!('plan' in request.resource.data) || request.resource.data.plan == 'free')
         && request.resource.data.members.keys().hasOnly([request.auth.uid])
         && request.resource.data.profiles.keys().hasOnly([request.auth.uid])
         && (
@@ -123,7 +182,7 @@ service cloud.firestore {
         && (!('masterRepoFullName' in request.resource.data) || request.resource.data.masterRepoFullName == null)
         && request.resource.data.createdAt == request.time;
 
-      allow update: if signedIn() && request.auth.uid in resource.data.members && (
+      allow update: if isSuperAdmin() || (signedIn() && isNotSuspended() && request.auth.uid in resource.data.members && (
         // owner can update business metadata and deletion request resolution
         (resource.data.members[request.auth.uid] == 'owner'
           && onlyChanges(['name', 'businessProfile', 'deletionRequest'])
@@ -157,16 +216,17 @@ service cloud.firestore {
           && request.resource.data.profiles.diff(resource.data.profiles).affectedKeys().hasOnly([request.auth.uid]))
         // any member can allocate the next ticket number (inside the createTicket transaction)
         || (onlyChanges(['ticketCounter']) && request.resource.data.ticketCounter == resource.data.ticketCounter + 1)
-      );
+      ));
 
-      allow delete: if signedIn() && (
+      allow delete: if isSuperAdmin() || (signedIn() && isNotSuspended() && (
         resource.data.members[request.auth.uid] == 'owner'
         || (resource.data.members[request.auth.uid] in techRoles() && resource.data.ownerId == null)
-      );
+      ));
 
       match /members/{memberUid} {
-        allow read: if isMember(wsId);
+        allow read: if isSuperAdmin() || isMember(wsId);
         allow create: if signedIn()
+          && isNotSuspended()
           && request.auth.uid == memberUid
           && request.auth.uid in getAfter(/databases/$(database)/documents/workspaces/$(wsId)).data.members
           && request.resource.data.role == getAfter(/databases/$(database)/documents/workspaces/$(wsId)).data.members[request.auth.uid];
@@ -189,16 +249,18 @@ service cloud.firestore {
               )
             ))
         );
-        allow delete: if isMember(wsId)
+        allow delete: if isSuperAdmin() || (
+          isMember(wsId)
           && roleIn(wsId) in adminRoles()
           && memberUid != request.auth.uid
-          && (roleIn(wsId) == 'owner' || wsData(wsId).members[memberUid] != 'owner');
+          && (roleIn(wsId) == 'owner' || wsData(wsId).members[memberUid] != 'owner')
+        );
       }
 
       match /updates/{updateId} {
-        allow read: if isMember(wsId);
+        allow read: if isSuperAdmin() || isMember(wsId);
         allow create: if false;
-        allow delete: if isMember(wsId) && roleIn(wsId) == 'lead_dev';
+        allow delete: if isSuperAdmin() || (isMember(wsId) && roleIn(wsId) == 'lead_dev');
         allow update: if isMember(wsId) && (
           (onlyChanges(['reactions', 'commentCount'])
             && request.resource.data.reactions.keys().hasOnly(['👍', '🚀', '❤️', '👀'])
@@ -209,7 +271,7 @@ service cloud.firestore {
         );
 
         match /comments/{commentId} {
-          allow read: if isMember(wsId);
+          allow read: if isSuperAdmin() || isMember(wsId);
           allow create: if isMember(wsId)
             && request.resource.data.keys().hasOnly(['text', 'parentId', 'authorId', 'authorName', 'authorPhoto', 'authorRole', 'createdAt'])
             && request.resource.data.authorId == request.auth.uid
@@ -219,19 +281,19 @@ service cloud.firestore {
             && (request.resource.data.parentId == null || request.resource.data.parentId is string)
             && request.resource.data.createdAt == request.time;
           allow update: if false;
-          allow delete: if isMember(wsId) && roleIn(wsId) == 'lead_dev';
+          allow delete: if isSuperAdmin() || (isMember(wsId) && roleIn(wsId) == 'lead_dev');
         }
       }
 
       // Alias subcollection rule so lead_dev-only feed event deletion is enforced on /events/{eventId} as well.
       match /events/{eventId} {
-        allow read: if isMember(wsId);
+        allow read: if isSuperAdmin() || isMember(wsId);
         allow create, update: if false;
-        allow delete: if isMember(wsId) && roleIn(wsId) == 'lead_dev';
+        allow delete: if isSuperAdmin() || (isMember(wsId) && roleIn(wsId) == 'lead_dev');
       }
 
       match /tickets/{ticketId} {
-        allow read: if isMember(wsId);
+        allow read: if isSuperAdmin() || isMember(wsId);
         allow create: if isMember(wsId)
           && request.resource.data.keys().hasOnly([
             'number', 'title', 'description', 'priority', 'kind', 'milestoneId',
@@ -258,12 +320,13 @@ service cloud.firestore {
           && request.resource.data.activity.size() >= resource.data.activity.size()
           && request.resource.data.activity.size() <= 200
           && request.resource.data.updatedAt == request.time;
-        allow delete: if false;
+        allow delete: if isSuperAdmin();
       }
 
       match /milestones/{milestoneId} {
-        allow read: if isMember(wsId);
-        allow create, delete: if isMember(wsId) && roleIn(wsId) == 'owner';
+        allow read: if isSuperAdmin() || isMember(wsId);
+        allow create: if isMember(wsId) && roleIn(wsId) == 'owner';
+        allow delete: if isSuperAdmin() || (isMember(wsId) && roleIn(wsId) == 'owner');
         allow update: if isMember(wsId) && (
           roleIn(wsId) == 'owner'
           || (roleIn(wsId) in techRoles()
@@ -276,18 +339,19 @@ service cloud.firestore {
       }
 
       match /weeklyDigests/{digestId} {
-        allow read: if isMember(wsId);
+        allow read: if isSuperAdmin() || isMember(wsId);
         allow write: if false;
       }
 
       match /webhookLogs/{logId} {
-        allow read: if isMember(wsId) && roleIn(wsId) in techRoles();
+        allow read: if isSuperAdmin() || (isMember(wsId) && roleIn(wsId) in techRoles());
         allow write: if false;
       }
 
       // Dev-only private settings (e.g. custom AI API keys) — never readable by non-dev members.
       match /private/{docId} {
         allow read, write: if isMember(wsId) && roleIn(wsId) in techRoles();
+        allow delete: if isSuperAdmin();
       }
     }
   }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Map as MapIcon, Plus, Calendar, ArrowUp, ArrowDown, Trash2, Link2, CheckCircle2 } from 'lucide-react';
+import { Map as MapIcon, Plus, Calendar, ArrowUp, ArrowDown, Trash2, Link2, CheckCircle2, Lock } from 'lucide-react';
 import { backend } from '@/lib/data';
 import { MILESTONE_STATUSES } from '@/lib/constants';
 import { localizedSummary } from '@shared/translator-core.js';
@@ -7,6 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { useToast } from '@/context/ToastContext';
+import { usePlan } from '@/hooks/usePlan';
 import { useMilestones, useTickets, useFeed } from '@/hooks/useWorkspaceData';
 import { PageHeader } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/Button';
@@ -20,6 +21,7 @@ const STATUS_TONE = Object.fromEntries(MILESTONE_STATUSES.map((s) => [s.value, s
 export function RoadmapPage() {
   const { user } = useAuth();
   const { workspaceId, isOwner, isDeveloper } = useWorkspace();
+  const { limits } = usePlan();
   const { t, lang } = useLanguage();
   const toast = useToast();
   const { milestones, loading } = useMilestones();
@@ -95,6 +97,61 @@ export function RoadmapPage() {
   };
 
   const linkingMilestone = milestones.find((m) => m.id === linkingId) || null;
+  const roadmapLocked = !limits.roadmapUnlocked;
+
+  if (roadmapLocked) {
+    const sampleCards = [
+      { title: 'Phase 1: Core Storefront & Payments', progress: 100, tone: 'emerald', status: 'completed' },
+      { title: 'Phase 2: Mobile Express Wallet & Loyalty', progress: 65, tone: 'sky', status: 'in_progress' },
+    ];
+    return (
+      <div className="space-y-5">
+        <PageHeader
+          title={t('roadmap.title')}
+          subtitle={t('roadmap.subtitle')}
+          action={
+            <Badge tone="brand" icon={Lock}>
+              {t('plan.proComingSoonBadge')}
+            </Badge>
+          }
+        />
+
+        <div className="relative overflow-hidden rounded-3xl bg-white p-6 shadow-card ring-1 ring-ink-200/70 sm:p-8">
+          <div className="pointer-events-none select-none grid grid-cols-1 gap-4 opacity-40 blur-[5px] md:grid-cols-2">
+            {sampleCards.map((s) => (
+              <div key={s.title} className="rounded-2xl bg-ink-50 p-5 ring-1 ring-ink-200">
+                <Badge tone={s.tone} dot>
+                  {t(`milestone.${s.status}`)}
+                </Badge>
+                <h3 className="mt-2 font-semibold text-ink-900">{s.title}</h3>
+                <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-ink-200">
+                  <div className="h-full rounded-full bg-brand-600" style={{ width: `${s.progress}%` }} />
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="inset-0 flex flex-col items-center justify-center pt-4 text-center sm:absolute sm:bg-white/65 sm:p-6 sm:backdrop-blur-[2px]">
+            <div className="max-w-md rounded-3xl bg-white p-6 shadow-elevated ring-1 ring-ink-200/80">
+              <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-600 ring-1 ring-brand-200">
+                <Lock className="h-5 w-5" />
+              </span>
+              <h2 className="mt-3 font-display text-lg font-bold text-ink-900">{t('plan.proFeatureTitle')}</h2>
+              <p className="mt-1.5 text-sm leading-relaxed text-ink-500">{t('plan.roadmapLockedDesc')}</p>
+              <button
+                type="button"
+                disabled
+                className="mt-5 inline-flex h-11 w-full cursor-not-allowed items-center justify-center gap-2 rounded-2xl bg-ink-100 px-4 text-xs font-semibold text-ink-500 ring-1 ring-inset ring-ink-200"
+              >
+                <Lock className="h-3.5 w-3.5 text-ink-400" />
+                <span>{t('plan.upgradeDisabledBtn')}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">

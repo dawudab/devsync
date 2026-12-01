@@ -403,3 +403,98 @@ describe('server-only collections', () => {
     await assertFails(setDoc(doc(as(OWNER_B), `users/${OWNER_A}`), { workspaceIds: ['B'] }));
   });
 });
+
+describe('3-tier plans, suspended accounts & super-admin security', () => {
+  const asSuperAdmin = () => env.authenticatedContext('devsync-super-admin', { admin: true }).firestore();
+
+  test('non-admin users cannot escalate their own plan or status on users/{uid}', async () => {
+    const userDb = as(OWNER_A);
+    // Self-creation with default free/active succeeds
+    await assertSucceeds(
+      setDoc(doc(userDb, `users/${OWNER_A}`), {
+        workspaceIds: ['A'],
+        plan: 'free',
+        status: 'active',
+        displayName: 'Owner A',
+        email: 'owner@acme.example.com',
+      }),
+    );
+    // Self-update of profile/workspaceIds while preserving plan/status succeeds
+    await assertSucceeds(
+      updateDoc(doc(userDb, `users/${OWNER_A}`), {
+        displayName: 'Owner A Updated',
+        workspaceIds: ['A'],
+      }),
+    );
+    // Escalating own plan to pro or agency strictly fails
+    await assertFails(updateDoc(doc(userDb, `users/${OWNER_A}`), { plan: 'pro' }));
+    await assertFails(updateDoc(doc(userDb, `users/${OWNER_A}`), { plan: 'agency' }));
+    await assertFails(setDoc(doc(as(OWNER_B), `users/${OWNER_B}`), { workspaceIds: ['B'], plan: 'pro', status: 'active' }));
+    await assertFails(setDoc(doc(as(OWNER_B), `users/${OWNER_B}`), { workspaceIds: ['B'], plan: 'free', status: 'suspended' }));
+    // Deleting own user doc fails for non-admin
+    await assertFails(deleteDoc(doc(userDb, `users/${OWNER_A}`)));
+  });
+
+  test('suspended users cannot read or write workspace data or un-suspend themselves', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), `users/${OWNER_A}`), {
+        workspaceIds: ['A'],
+        plan: 'free',
+        status: 'suspended',
+      });
+    });
+
+    const suspendedDb = as(OWNER_A);
+    // Suspended user can still read their own users/{uid} doc so the UI can show the Account Suspended screen
+    await assertSucceeds(getDoc(doc(suspendedDb, `users/${OWNER_A}`)));
+    // Cannot un-suspend themselves or modify their user doc
+    await assertFails(updateDoc(doc(suspendedDb, `users/${OWNER_A}`), { status: 'active' }));
+    await assertFails(updateDoc(doc(suspendedDb, `users/${OWNER_A}`), { displayName: 'Bypass' }));
+
+    // Cannot read or write any workspace data
+    await assertFails(getDoc(doc(suspendedDb, 'workspaces/A')));
+    await assertFails(getDocs(collection(suspendedDb, 'workspaces/A/updates')));
+    await assertFails(getDocs(collection(suspendedDb, 'workspaces/A/tickets')));
+    await assertFails(getDocs(collection(suspendedDb, 'workspaces/A/milestones')));
+    await assertFails(updateDoc(doc(suspendedDb, 'workspaces/A'), { name: 'Blocked Rename' }));
+    await assertFails(updateDoc(doc(suspendedDb, 'workspaces/A/updates/u1'), { approvalStatus: 'approved' }));
+    await assertFails(
+      setDoc(doc(suspendedDb, 'workspaces/NEW_WS'), {
+        name: 'Blocked WS',
+        ownerId: OWNER_A,
+        members: { [OWNER_A]: 'owner' },
+        profiles: { [OWNER_A]: { name: 'Owner' } },
+        inviteCode: 'BLCK-1234',
+        ticketCounter: 0,
+        github: null,
+        createdAt: serverTimestamp(),
+      }),
+    );
+  });
+
+  test('only request.auth.token.admin == true can execute super-admin reads, plan overrides, suspensions, and deletions', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), `users/${OWNER_A}`), {
+        workspaceIds: ['A'],
+        plan: 'free',
+        status: 'active',
+      });
+    });
+
+    // Regular authenticated user (even with admin: false) cannot list users/workspaces or edit another user's plan
+    const fakeAdminDb = env.authenticatedContext('impostor', { admin: false }).firestore();
+    await assertFails(getDocs(collection(fakeAdminDb, 'users')));
+    await assertFails(getDocs(collection(fakeAdminDb, 'workspaces')));
+    await assertFails(updateDoc(doc(fakeAdminDb, `users/${OWNER_A}`), { plan: 'pro' }));
+    await assertFails(deleteDoc(doc(fakeAdminDb, 'workspaces/A')));
+
+    // Real Super Admin (token.admin == true) succeeds across platform management operations
+    const adminDb = asSuperAdmin();
+    await assertSucceeds(getDocs(collection(adminDb, 'users')));
+    await assertSucceeds(getDocs(collection(adminDb, 'workspaces')));
+    await assertSucceeds(updateDoc(doc(adminDb, `users/${OWNER_A}`), { plan: 'pro' }));
+    await assertSucceeds(updateDoc(doc(adminDb, `users/${OWNER_A}`), { plan: 'agency', status: 'suspended' }));
+    await assertSucceeds(deleteDoc(doc(adminDb, 'workspaces/B')));
+    await assertSucceeds(deleteDoc(doc(adminDb, `users/${OWNER_A}`)));
+  });
+});

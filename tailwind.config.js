@@ -5,8 +5,10 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
-        mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+        sans: ['"Plus Jakarta Sans"', '"IBM Plex Sans Arabic"', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+        display: ['"Space Grotesk"', '"Plus Jakarta Sans"', '"IBM Plex Sans Arabic"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        arabic: ['"IBM Plex Sans Arabic"', '"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
       colors: {
         brand: {
@@ -37,20 +39,25 @@ export default {
         },
       },
       boxShadow: {
-        card: '0 1px 2px rgba(16,24,40,.04), 0 4px 16px -4px rgba(16,24,40,.08)',
-        sheet: '0 -8px 32px -8px rgba(16,24,40,.18)',
+        card: '0 1px 2px rgba(10,13,20,.04), 0 6px 20px -6px rgba(16,24,40,.08)',
+        'card-hover': '0 4px 12px -2px rgba(16,24,40,.06), 0 14px 32px -8px rgba(34,69,237,.12)',
+        elevated: '0 12px 40px -12px rgba(10,13,20,.16), 0 2px 6px rgba(10,13,20,.05)',
+        sheet: '0 -8px 36px -8px rgba(10,13,20,.22)',
+        glow: '0 0 0 1px rgba(56,101,248,.18), 0 16px 48px -12px rgba(34,69,237,.28)',
       },
       keyframes: {
         'slide-up': { from: { transform: 'translateY(100%)' }, to: { transform: 'translateY(0)' } },
         'fade-in': { from: { opacity: 0 }, to: { opacity: 1 } },
         'pop': { '0%': { transform: 'scale(1)' }, '50%': { transform: 'scale(1.25)' }, '100%': { transform: 'scale(1)' } },
         'card-in': { from: { opacity: 0, transform: 'translateY(8px)' }, to: { opacity: 1, transform: 'translateY(0)' } },
+        'pulse-subtle': { '0%, 100%': { opacity: 1 }, '50%': { opacity: 0.65 } },
       },
       animation: {
         'slide-up': 'slide-up .28s cubic-bezier(.32,.72,0,1)',
         'fade-in': 'fade-in .2s ease-out',
         'pop': 'pop .3s ease-out',
-        'card-in': 'card-in .35s ease-out both',
+        'card-in': 'card-in .35s cubic-bezier(.22,1,.36,1) both',
+        'pulse-subtle': 'pulse-subtle 2.4s ease-in-out infinite',
       },
     },
   },

@@ -12,6 +12,16 @@ import {
   validateRoleAssignment,
   validateSelfRoleChange,
 } from '@shared/roles.js';
+import {
+  PLAN_IDS,
+  ACCOUNT_STATUSES,
+  canAddWorkspaceMember,
+  canCreateWorkspace,
+  getPlanEntitlements,
+  normalizeAccountStatus,
+  normalizePlan,
+  resolveEffectivePlan,
+} from '@shared/plans.js';
 import { normalizeEmail, normalizeWhatsapp } from '@/lib/contact';
 import { store } from './localStore';
 import { buildDemoSeed, DEMO_PERSONAS } from './demoSeed';
@@ -19,6 +29,9 @@ import { generateId, generateInviteCode, generateShortInviteCode } from './ids';
 
 const PERSONA_KEY = 'devsync:demo-persona';
 const DEMO_PROFILES_KEY = 'devsync:demo-profiles';
+const DEMO_AUTH_KEY = 'devsync:demo-auth-state';
+const SANDBOX_KEY = 'devsync:sandbox-mode';
+
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 const byDesc = (key) => (a, b) => (b[key] || 0) - (a[key] || 0);
 const byAsc = (key) => (a, b) => (a[key] || 0) - (b[key] || 0);
@@ -31,25 +44,85 @@ function readDemoProfileOverrides() {
   }
 }
 
+function isSandboxSession() {
+  try {
+    return sessionStorage.getItem(SANDBOX_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Demo Mode backend: same contract as the Firestore backend, backed by localStorage.
- * Enforces the same 5-role permissions per workspace ('owner', 'lead_dev', 'developer', 'team_member', 'investor').
+ * Demo / Sandbox Mode backend: same contract as the Firestore backend, backed by localStorage.
+ * Enforces the same 5-role permissions per workspace plus 3-tier subscription limits and Super Admin controls.
  */
 export function createLocalBackend() {
   if (store.isEmpty()) store.reset(buildDemoSeed());
 
   const authListeners = new Set();
+
   const persona = () => {
     const base = DEMO_PERSONAS[localStorage.getItem(PERSONA_KEY) || 'owner'] || DEMO_PERSONAS.owner;
     const override = readDemoProfileOverrides()[base.uid];
-    return override ? { ...base, ...override } : base;
+    const userDoc = store.get(`users/${base.uid}`);
+    return {
+      ...base,
+      ...(override || {}),
+      plan: normalizePlan(userDoc?.plan),
+      status: normalizeAccountStatus(userDoc?.status),
+      isSuperAdmin: false,
+      isSandbox: isSandboxSession(),
+    };
   };
-  const emitAuth = () => authListeners.forEach((cb) => cb({ ...persona() }));
+
+  const resolveAuthUser = () => {
+    const authState = localStorage.getItem(DEMO_AUTH_KEY);
+    if (isSandboxSession() && authState !== 'super_admin') {
+      return persona();
+    }
+    if (authState === 'super_admin') {
+      return {
+        uid: 'devsync-super-admin',
+        displayName: 'Super Admin',
+        email: 'admin@devsync.local',
+        photoURL: null,
+        isAnonymous: false,
+        isSuperAdmin: true,
+      };
+    }
+    if (authState === 'user') {
+      return persona();
+    }
+    return null;
+  };
+
+  const emitAuth = () => {
+    const current = resolveAuthUser();
+    authListeners.forEach((cb) => cb(current ? { ...current } : null));
+  };
+
   const wsPath = (wsId) => `workspaces/${wsId}`;
   const memberPath = (wsId, uid) => `${wsPath(wsId)}/members/${uid}`;
 
+  function assertSuperAdmin() {
+    const u = resolveAuthUser();
+    if (!u?.isSuperAdmin) {
+      throw new Error('Permission denied: Super Admin privileges required');
+    }
+    return u;
+  }
+
+  function assertActiveAccount(uid) {
+    const userDoc = store.get(`users/${uid}`);
+    if (normalizeAccountStatus(userDoc?.status) === 'suspended') {
+      throw new Error('Your account has been suspended');
+    }
+    return userDoc;
+  }
+
   function assertMember(wsId, allowedRoles) {
     const p = persona();
+    assertActiveAccount(p.uid);
     const ws = store.get(wsPath(wsId));
     const role = ws?.members?.[p.uid];
     if (!ws || !role) throw new Error('You do not have access to this workspace');
@@ -57,6 +130,11 @@ export function createLocalBackend() {
       throw new Error(`Permission denied: requires ${allowedRoles.join(' or ')} role`);
     }
     return { ws, role, user: p };
+  }
+
+  function effectiveWorkspacePlan(ws) {
+    const ownerDoc = ws?.ownerId ? store.get(`users/${ws.ownerId}`) : null;
+    return resolveEffectivePlan(ws?.plan, ownerDoc?.plan);
   }
 
   function log(wsId, entry) {
@@ -110,25 +188,123 @@ export function createLocalBackend() {
   return {
     mode: 'demo',
 
+    enterSandboxSession(role = 'owner') {
+      if (store.isEmpty()) store.reset(buildDemoSeed());
+      localStorage.setItem(PERSONA_KEY, DEMO_PERSONAS[role] ? role : 'owner');
+      localStorage.setItem(DEMO_AUTH_KEY, 'user');
+      emitAuth();
+    },
+
     setDemoPersona(role) {
       localStorage.setItem(PERSONA_KEY, DEMO_PERSONAS[role] ? role : 'owner');
+      localStorage.setItem(DEMO_AUTH_KEY, 'user');
       emitAuth();
     },
 
     resetDemo() {
       store.reset(buildDemoSeed());
+      emitAuth();
     },
 
     onAuthChange(cb) {
       authListeners.add(cb);
-      queueMicrotask(() => cb({ ...persona() }));
+      queueMicrotask(() => {
+        const current = resolveAuthUser();
+        cb(current ? { ...current } : null);
+      });
       return () => authListeners.delete(cb);
     },
-    async signInWithGoogle() {},
-    async signInAsGuest() {},
-    async signOut() {},
+
+    async signInWithGoogle() {
+      await delay(200);
+      localStorage.setItem(DEMO_AUTH_KEY, 'user');
+      emitAuth();
+    },
+
+    async signInAsGuest(name) {
+      await delay(150);
+      const p = persona();
+      if (name?.trim()) {
+        const overrides = readDemoProfileOverrides();
+        overrides[p.uid] = { displayName: name.trim() };
+        localStorage.setItem(DEMO_PROFILES_KEY, JSON.stringify(overrides));
+      }
+      localStorage.setItem(DEMO_AUTH_KEY, 'user');
+      emitAuth();
+    },
+
+    async adminLogin({ username, password }) {
+      await delay(300);
+      const cleanUser = String(username || '').trim();
+      const cleanPass = String(password || '');
+      if (!cleanUser || !cleanPass) {
+        throw new Error('Enter both admin username and password');
+      }
+      const envUser = import.meta.env.VITE_DEV_ADMIN_USER;
+      const envPass = import.meta.env.VITE_DEV_ADMIN_PASS;
+      if (envUser && envPass && (cleanUser !== envUser || cleanPass !== envPass)) {
+        throw new Error('Invalid admin credentials');
+      }
+      try {
+        sessionStorage.removeItem(SANDBOX_KEY);
+      } catch {
+        // ignore storage errors
+      }
+      localStorage.setItem(DEMO_AUTH_KEY, 'super_admin');
+      emitAuth();
+      return { ok: true };
+    },
+
+    async signOut() {
+      try {
+        sessionStorage.removeItem(SANDBOX_KEY);
+      } catch {
+        // ignore
+      }
+      localStorage.setItem(DEMO_AUTH_KEY, 'signed_out');
+      emitAuth();
+    },
+
+    async ensureUserAccount(user) {
+      if (!user || user.isSuperAdmin) return;
+      const existing = store.get(`users/${user.uid}`);
+      if (!existing) {
+        store.set(`users/${user.uid}`, {
+          uid: user.uid,
+          displayName: user.displayName || 'Member',
+          email: user.email || null,
+          photoURL: user.photoURL || null,
+          plan: 'free',
+          status: 'active',
+          workspaceIds: [],
+          createdAt: Date.now(),
+          lastLoginAt: Date.now(),
+        });
+      } else {
+        store.update(`users/${user.uid}`, {
+          displayName: user.displayName || existing.displayName || 'Member',
+          email: user.email || existing.email || null,
+          lastLoginAt: Date.now(),
+        });
+      }
+    },
+
+    subscribeUserAccount(uid, cb) {
+      return store.watch(() => {
+        const doc = store.get(`users/${uid}`);
+        return {
+          uid,
+          plan: normalizePlan(doc?.plan),
+          status: normalizeAccountStatus(doc?.status),
+          workspaceIds: doc?.workspaceIds || [],
+          displayName: doc?.displayName || null,
+          email: doc?.email || null,
+        };
+      }, cb);
+    },
 
     async updateUserProfile(user, { displayName, title = '', whatsapp = '', email = '' }, workspaceIds = []) {
+      assertActiveAccount(user.uid);
       const cleanName = (displayName || '').trim() || user.displayName || 'Member';
       const overrides = readDemoProfileOverrides();
       overrides[user.uid] = { displayName: cleanName };
@@ -139,6 +315,12 @@ export function createLocalBackend() {
         whatsapp: normalizeWhatsapp(whatsapp),
         email: normalizeEmail(email),
       };
+      if (store.get(`users/${user.uid}`)) {
+        store.update(`users/${user.uid}`, {
+          displayName: cleanName,
+          email: normalizeEmail(email) || user.email || null,
+        });
+      }
       for (const wsId of workspaceIds) {
         const ws = store.get(wsPath(wsId));
         if (ws?.members?.[user.uid]) {
@@ -151,7 +333,9 @@ export function createLocalBackend() {
 
     subscribeMyWorkspaces(uid, cb) {
       return store.watch(() => {
-        const ids = store.get(`users/${uid}`)?.workspaceIds || [];
+        const userDoc = store.get(`users/${uid}`);
+        if (normalizeAccountStatus(userDoc?.status) === 'suspended') return [];
+        const ids = userDoc?.workspaceIds || [];
         return ids
           .map((id) => store.get(wsPath(id)))
           .filter((w) => w && w.members?.[uid])
@@ -161,17 +345,33 @@ export function createLocalBackend() {
 
     subscribeWorkspace(wsId, cb) {
       return store.watch(() => {
+        const p = persona();
+        const userDoc = store.get(`users/${p.uid}`);
+        if (normalizeAccountStatus(userDoc?.status) === 'suspended') return null;
         const ws = store.get(wsPath(wsId));
-        return ws && ws.members?.[persona().uid] ? ws : null;
+        return ws && ws.members?.[p.uid] ? ws : null;
       }, cb);
     },
 
     async createWorkspace(user, name, creatorRole = 'owner', extras = {}) {
+      const userDoc = assertActiveAccount(user.uid);
+      const userPlan = normalizePlan(userDoc?.plan);
+      const limits = getPlanEntitlements(userPlan);
+      const existingOwnedCount = store
+        .list('workspaces')
+        .filter((w) => w.members?.[user.uid] === 'owner' || w.members?.[user.uid] === 'lead_dev').length;
+      if (!canCreateWorkspace(userPlan, existingOwnedCount)) {
+        throw new Error(
+          `Free Plan Limit (${existingOwnedCount}/${limits.maxWorkspaces} Workspace) — Pro ($20/mo) Coming Soon`,
+        );
+      }
+
       const role = creatorRoleFor(creatorRole);
       const id = `ws-${generateId().slice(0, 10)}`;
       store.set(wsPath(id), {
         name: name.trim(),
         ownerId: role === 'owner' ? user.uid : null,
+        plan: userPlan,
         members: { [user.uid]: role },
         profiles: { [user.uid]: { name: user.displayName, title: '', whatsapp: '', email: '' } },
         inviteCode: generateInviteCode(),
@@ -185,8 +385,11 @@ export function createLocalBackend() {
         createdAt: Date.now(),
       });
       store.set(memberPath(id, user.uid), { role, displayName: user.displayName, joinedAt: Date.now(), isOnline: true, lastSeen: Date.now() });
-      const ids = store.get(`users/${user.uid}`)?.workspaceIds || [];
-      store.set(`users/${user.uid}`, { workspaceIds: [...ids, id] });
+      const ids = userDoc?.workspaceIds || [];
+      store.set(`users/${user.uid}`, {
+        ...(userDoc || { uid: user.uid, displayName: user.displayName, email: user.email || null, plan: 'free', status: 'active', createdAt: Date.now() }),
+        workspaceIds: [...ids, id],
+      });
       return id;
     },
 
@@ -222,8 +425,10 @@ export function createLocalBackend() {
         throw new Error('Owner approval is required to delete this project');
       }
       for (const uid of Object.keys(ws.members || {})) {
-        const ids = store.get(`users/${uid}`)?.workspaceIds || [];
-        store.set(`users/${uid}`, { workspaceIds: ids.filter((i) => i !== wsId) });
+        const uDoc = store.get(`users/${uid}`);
+        if (uDoc) {
+          store.update(`users/${uid}`, { workspaceIds: (uDoc.workspaceIds || []).filter((i) => i !== wsId) });
+        }
       }
       store.remove(wsPath(wsId));
     },
@@ -249,6 +454,7 @@ export function createLocalBackend() {
 
     async joinWorkspace(code) {
       const p = persona();
+      const userDoc = assertActiveAccount(p.uid);
       const clean = code.trim().toUpperCase();
       const invite = store.get(`invites/${clean}`);
       if (invite) {
@@ -258,6 +464,10 @@ export function createLocalBackend() {
           throw new Error('This owner invite has already been claimed');
         }
         if (!ws.members?.[p.uid]) {
+          const wsPlan = effectiveWorkspacePlan(ws);
+          if (!canAddWorkspaceMember(wsPlan, Object.keys(ws.members || {}).length)) {
+            throw new Error('This Free workspace has reached its 3-member limit (Pro — Coming Soon)');
+          }
           if (invite.role === 'lead_dev' && countLeadDevs(ws.members) >= MAX_LEAD_DEVS) {
             throw new Error(`This workspace already has ${MAX_LEAD_DEVS} Lead Developers`);
           }
@@ -270,9 +480,12 @@ export function createLocalBackend() {
           if (invite.role === 'owner') {
             store.update(`invites/${clean}`, { usedBy: p.uid });
           }
-          const ids = store.get(`users/${p.uid}`)?.workspaceIds || [];
+          const ids = userDoc?.workspaceIds || [];
           if (!ids.includes(invite.workspaceId)) {
-            store.set(`users/${p.uid}`, { workspaceIds: [...ids, invite.workspaceId] });
+            store.set(`users/${p.uid}`, {
+              ...(userDoc || { uid: p.uid, displayName: p.displayName, email: p.email || null, plan: 'free', status: 'active' }),
+              workspaceIds: [...ids, invite.workspaceId],
+            });
           }
         }
         return invite.workspaceId;
@@ -281,13 +494,22 @@ export function createLocalBackend() {
       const match = store.list('workspaces').find((w) => w.inviteCode === clean);
       if (!match) throw new Error('That invite code is not valid');
       if (!match.members?.[p.uid]) {
+        const wsPlan = effectiveWorkspacePlan(match);
+        if (!canAddWorkspaceMember(wsPlan, Object.keys(match.members || {}).length)) {
+          throw new Error('This Free workspace has reached its 3-member limit (Pro — Coming Soon)');
+        }
         store.update(wsPath(match.id), {
           members: { ...match.members, [p.uid]: 'developer' },
           profiles: { ...match.profiles, [p.uid]: { name: p.displayName, title: '', whatsapp: '', email: '' } },
         });
         setMemberDoc(match.id, p.uid, { role: 'developer', displayName: p.displayName, joinedAt: Date.now() });
-        const ids = store.get(`users/${p.uid}`)?.workspaceIds || [];
-        if (!ids.includes(match.id)) store.set(`users/${p.uid}`, { workspaceIds: [...ids, match.id] });
+        const ids = userDoc?.workspaceIds || [];
+        if (!ids.includes(match.id)) {
+          store.set(`users/${p.uid}`, {
+            ...(userDoc || { uid: p.uid, displayName: p.displayName, email: p.email || null, plan: 'free', status: 'active' }),
+            workspaceIds: [...ids, match.id],
+          });
+        }
       }
       return match.id;
     },
@@ -300,8 +522,12 @@ export function createLocalBackend() {
     },
 
     async createInvite(wsId, workspaceName, role, creatorUid) {
-      const { role: myRole } = assertMember(wsId, [...ADMIN_ROLES, 'developer']);
+      const { ws, role: myRole } = assertMember(wsId, [...ADMIN_ROLES, 'developer']);
       if (!invitableRoles(myRole).includes(role)) throw new Error('You cannot create an invite for that role');
+      const wsPlan = effectiveWorkspacePlan(ws);
+      if (!canAddWorkspaceMember(wsPlan, Object.keys(ws.members || {}).length)) {
+        throw new Error('Free plan workspaces support up to 3 members (Pro — Coming Soon)');
+      }
       const code = generateShortInviteCode();
       store.set(`invites/${code}`, {
         code,
@@ -350,8 +576,10 @@ export function createLocalBackend() {
       delete profiles[targetUid];
       store.update(wsPath(wsId), { members, profiles });
       store.remove(memberPath(wsId, targetUid));
-      const ids = store.get(`users/${targetUid}`)?.workspaceIds || [];
-      store.set(`users/${targetUid}`, { workspaceIds: ids.filter((i) => i !== wsId) });
+      const uDoc = store.get(`users/${targetUid}`);
+      if (uDoc) {
+        store.update(`users/${targetUid}`, { workspaceIds: (uDoc.workspaceIds || []).filter((i) => i !== wsId) });
+      }
     },
 
     subscribeMembers(wsId, cb) {
@@ -528,7 +756,6 @@ export function createLocalBackend() {
           .filter((w) => w.id !== wsId && getMasterRepo(w))
           .map((w) => getMasterRepo(w).id),
       );
-      // Private repositories granted to the installation are listed like any other (never filtered out).
       const repos = ['web-app', 'mobile-app', 'marketing-site']
         .map((name, i) => ({
           id: 1000 + i + Math.floor(Math.random() * 1000),
@@ -594,7 +821,6 @@ export function createLocalBackend() {
       const deliveryId = crypto.randomUUID();
       const { event, payload } = createSampleEvent(repo);
       const logId = log(wsId, { event, action: payload.action || null, deliveryId, status: 'processing', message: 'Signature verified · translating with AI…', repo: repo.fullName });
-      // Same strict master-repo gate the real webhook applies.
       if (!matchesMasterRepo(ws, payload.repository?.id, payload.repository?.full_name)) {
         store.update(`${wsPath(wsId)}/webhookLogs/${logId}`, { status: 'ignored', message: 'Delivery is not from this workspace’s master repository' });
         return;
@@ -621,6 +847,158 @@ export function createLocalBackend() {
         message: `Translated ${change.commits.length} commit(s) on ${change.branch}`,
         durationMs: Date.now() - started,
       });
+    },
+
+    // ---- Super Admin Panel (strictly requires Super Admin session) ------------------------------
+
+    async adminGetDashboard() {
+      assertSuperAdmin();
+      await delay(150);
+      const rawUsers = store.list('users').filter((u) => u.id !== 'devsync-super-admin');
+      const rawWorkspaces = store.list('workspaces');
+
+      let totalUpdates = 0;
+      let totalChangeRequests = 0;
+
+      const workspaces = rawWorkspaces
+        .map((ws) => {
+          const updates = store.list(`workspaces/${ws.id}/updates`);
+          const tickets = store.list(`workspaces/${ws.id}/tickets`);
+          const milestones = store.list(`workspaces/${ws.id}/milestones`);
+          totalUpdates += updates.length;
+          totalChangeRequests += tickets.length;
+
+          const memberEntries = Object.entries(ws.members || {});
+          const ownerCount = memberEntries.filter(([, r]) => r === 'owner').length;
+          const leadDevCount = memberEntries.filter(([, r]) => r === 'lead_dev').length;
+          const ownerUid = ws.ownerId || memberEntries.find(([, r]) => r === 'owner')?.[0] || null;
+          const ownerProfile = ownerUid ? ws.profiles?.[ownerUid] || store.get(`users/${ownerUid}`) : null;
+
+          return {
+            id: ws.id,
+            name: ws.name,
+            tagline: ws.businessProfile?.tagline || '',
+            plan: effectiveWorkspacePlan(ws),
+            ownerId: ownerUid,
+            ownerName: ownerProfile?.name || ownerProfile?.displayName || 'Unassigned',
+            ownerEmail: ownerProfile?.email || null,
+            ownerCount,
+            leadDevCount,
+            memberCount: memberEntries.length,
+            members: memberEntries.map(([uid, r]) => ({
+              uid,
+              role: r,
+              name: ws.profiles?.[uid]?.name || store.get(`users/${uid}`)?.displayName || uid,
+              email: ws.profiles?.[uid]?.email || store.get(`users/${uid}`)?.email || null,
+            })),
+            masterRepo: ws.masterRepoFullName || ws.github?.selectedRepo?.fullName || null,
+            isPrivateRepo: Boolean(ws.github?.selectedRepo?.private),
+            eventCount: updates.length,
+            ticketCount: tickets.length,
+            milestoneCount: milestones.length,
+            createdAt: ws.createdAt || null,
+          };
+        })
+        .sort(byDesc('createdAt'));
+
+      const users = rawUsers
+        .map((u) => {
+          const plan = normalizePlan(u.plan);
+          const status = normalizeAccountStatus(u.status);
+          const wsList = rawWorkspaces.filter((w) => w.members?.[u.id]);
+          return {
+            uid: u.id,
+            displayName: u.displayName || 'Unnamed User',
+            email: u.email || null,
+            photoURL: u.photoURL || null,
+            plan,
+            status,
+            workspaceCount: wsList.length,
+            workspaces: wsList.map((w) => ({ id: w.id, name: w.name, role: w.members[u.id] })),
+            createdAt: u.createdAt || null,
+            lastLoginAt: u.lastLoginAt || null,
+          };
+        })
+        .sort(byDesc('createdAt'));
+
+      const planBreakdown = { free: 0, pro: 0, agency: 0 };
+      let activeUsers = 0;
+      let suspendedUsers = 0;
+      for (const u of users) {
+        planBreakdown[u.plan] = (planBreakdown[u.plan] || 0) + 1;
+        if (u.status === 'suspended') suspendedUsers++;
+        else activeUsers++;
+      }
+
+      return {
+        stats: {
+          totalUsers: users.length,
+          activeUsers,
+          suspendedUsers,
+          planBreakdown,
+          totalWorkspaces: workspaces.length,
+          totalUpdates,
+          totalChangeRequests,
+        },
+        users,
+        workspaces,
+      };
+    },
+
+    async adminSetUserPlan(uid, plan) {
+      assertSuperAdmin();
+      if (!PLAN_IDS.includes(plan)) throw new Error('Invalid plan');
+      if (!store.get(`users/${uid}`)) throw new Error('User not found');
+      store.update(`users/${uid}`, { plan, updatedAt: Date.now() });
+      for (const ws of store.list('workspaces')) {
+        if (ws.ownerId === uid || (!ws.ownerId && ws.members?.[uid] === 'lead_dev')) {
+          store.update(`workspaces/${ws.id}`, { plan });
+        }
+      }
+      return { ok: true, uid, plan };
+    },
+
+    async adminSetUserStatus(uid, status) {
+      assertSuperAdmin();
+      if (!ACCOUNT_STATUSES.includes(status)) throw new Error('Invalid account status');
+      if (!store.get(`users/${uid}`)) throw new Error('User not found');
+      store.update(`users/${uid}`, { status, updatedAt: Date.now() });
+      return { ok: true, uid, status };
+    },
+
+    async adminDeleteUser(uid) {
+      assertSuperAdmin();
+      if (!uid || uid === 'devsync-super-admin') throw new Error('Invalid target user');
+      for (const ws of store.list('workspaces')) {
+        if (ws.members?.[uid]) {
+          const members = { ...ws.members };
+          const profiles = { ...ws.profiles };
+          delete members[uid];
+          delete profiles[uid];
+          const nextOwner = ws.ownerId === uid ? Object.entries(members).find(([, r]) => r === 'owner')?.[0] || null : ws.ownerId;
+          store.update(`workspaces/${ws.id}`, { members, profiles, ownerId: nextOwner });
+          store.remove(`workspaces/${ws.id}/members/${uid}`);
+        }
+      }
+      store.remove(`users/${uid}`);
+      return { ok: true, uid };
+    },
+
+    async adminDeleteWorkspace(wsId) {
+      assertSuperAdmin();
+      const ws = store.get(wsPath(wsId));
+      if (!ws) throw new Error('Workspace not found');
+      for (const uid of Object.keys(ws.members || {})) {
+        const uDoc = store.get(`users/${uid}`);
+        if (uDoc) {
+          store.update(`users/${uid}`, { workspaceIds: (uDoc.workspaceIds || []).filter((i) => i !== wsId) });
+        }
+      }
+      for (const inv of store.list('invites')) {
+        if (inv.workspaceId === wsId) store.remove(`invites/${inv.code}`);
+      }
+      store.remove(wsPath(wsId));
+      return { ok: true, workspaceId: wsId };
     },
   };
 }

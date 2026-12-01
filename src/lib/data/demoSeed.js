@@ -75,6 +75,7 @@ function workspaceDoc({ name, inviteCode, repo, links, businessProfile, now }) {
   return {
     name,
     ownerId: DEMO_PERSONAS.owner.uid,
+    plan: 'free',
     members,
     profiles,
     inviteCode,
@@ -204,6 +205,17 @@ export function buildDemoSeed() {
   seedMembers(docs, 'demo-acme', now);
 
   const acme = seedUpdates(docs, 'demo-acme', acmeRepo, [
+    [5, 19 * DAY, 'approved'],
+    [6, 17 * DAY, 'approved'],
+    [4, 15 * DAY, 'approved'],
+    [7, 13 * DAY, 'approved'],
+    [2, 11 * DAY, 'approved'],
+    [0, 9 * DAY, 'approved'],
+    [3, 8 * DAY, 'approved'],
+    [1, 7 * DAY, 'approved'],
+    [6, 6 * DAY, 'approved'],
+    [5, 5 * DAY, 'approved'],
+    [4, 4 * DAY, 'approved'],
     [7, 3 * DAY, 'approved'],
     [5, 2 * DAY, 'approved'],
     [2, 26 * HOUR, 'changes_requested'],
@@ -217,10 +229,10 @@ export function buildDemoSeed() {
   const c1 = comment(docs, 'demo-acme', latest.id, owner, 'owner', 'Amazing — a few customers emailed about this last week. Is it live for everyone now?', now - 18 * MIN);
   comment(docs, 'demo-acme', latest.id, leadDev, 'lead_dev', 'Yes! It shipped to production about 20 minutes ago. Let me know if anyone still sees it.', now - 12 * MIN, c1);
 
-  const wallet = acme[acme.length - 2];
+   const wallet = acme[acme.length - 2];
   docs[`workspaces/demo-acme/updates/${wallet.id}`].reactions = { '❤️': [owner.uid, team.uid], '🚀': [owner.uid, developer.uid] };
   comment(docs, 'demo-acme', wallet.id, owner, 'owner', 'Love this. Can we announce it in Friday’s newsletter?', now - 90 * MIN);
-  docs[`workspaces/demo-acme/updates/${acme[2].id}`].reactions = { '👀': [owner.uid] };
+  docs[`workspaces/demo-acme/updates/${acme[acme.length - 4].id}`].reactions = { '👀': [owner.uid] };
 
   // Milestones for Acme Coffee Co.
   const m1 = generateId();
@@ -374,7 +386,39 @@ export function buildDemoSeed() {
     createdAt: now - 4 * HOUR,
   });
   for (const p of Object.values(DEMO_PERSONAS)) {
-    docs[`users/${p.uid}`] = { workspaceIds: ['demo-acme', 'demo-bloom'] };
+    docs[`users/${p.uid}`] = {
+      uid: p.uid,
+      displayName: p.displayName,
+      email: p.email,
+      photoURL: p.photoURL,
+      plan: 'free',
+      status: 'active',
+      workspaceIds: p.uid === DEMO_PERSONAS.owner.uid ? ['demo-acme'] : ['demo-acme', 'demo-bloom'],
+      createdAt: now - 28 * DAY,
+      lastLoginAt: now - 15 * MIN,
+    };
   }
+  docs['users/demo-pro-founder'] = {
+    uid: 'demo-pro-founder',
+    displayName: 'Nadia Al-Mansoor',
+    email: 'nadia@bloomandpetal.example.com',
+    photoURL: null,
+    plan: 'pro',
+    status: 'active',
+    workspaceIds: ['demo-bloom'],
+    createdAt: now - 20 * DAY,
+    lastLoginAt: now - 2 * HOUR,
+  };
+  docs['users/demo-agency-director'] = {
+    uid: 'demo-agency-director',
+    displayName: 'Omar Haddad',
+    email: 'omar@northstarstudio.example.com',
+    photoURL: null,
+    plan: 'agency',
+    status: 'active',
+    workspaceIds: [],
+    createdAt: now - 12 * DAY,
+    lastLoginAt: now - 6 * HOUR,
+  };
   return docs;
 }

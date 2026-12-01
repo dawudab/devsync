@@ -1,10 +1,24 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Lock, MessageCircle, ClipboardList, Sparkles, UserRound, KeyRound, Languages } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  Lock,
+  MessageCircle,
+  ClipboardList,
+  Sparkles,
+  UserRound,
+  KeyRound,
+  Languages,
+  ArrowLeft,
+  ShieldAlert,
+  Eye,
+  EyeOff,
+} from 'lucide-react';
+import { isFirebaseConfigured } from '@/config/firebase';
 import { useAuth } from '@/context/AuthContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { useToast } from '@/context/ToastContext';
 import { Button } from '@/components/ui/Button';
+import { Sheet } from '@/components/ui/Sheet';
 
 const FEATURES = [
   { icon: Sparkles, key: 'signin.f1' },
@@ -24,13 +38,31 @@ function GoogleIcon() {
 }
 
 export function SignInPage() {
-  const { signInWithGoogle, signInAsGuest } = useAuth();
+  const { signInWithGoogle, signInAsGuest, adminLogin } = useAuth();
   const { t, lang, setLang } = useLanguage();
   const toast = useToast();
-  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
   const inviteCode = (params.get('invite') || params.get('code') || '').toUpperCase();
+
   const [busy, setBusy] = useState(null);
   const [guestName, setGuestName] = useState('');
+
+  // Super Admin login modal state (zero hardcoded credentials in frontend)
+  const [adminOpen, setAdminOpen] = useState(() => params.get('admin') === '1');
+  const [adminUsername, setAdminUsername] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
+  const [showAdminPassword, setShowAdminPassword] = useState(false);
+
+  const closeAdminModal = () => {
+    setAdminOpen(false);
+    setAdminPassword('');
+    if (params.get('admin')) {
+      const next = new URLSearchParams(params);
+      next.delete('admin');
+      setParams(next, { replace: true });
+    }
+  };
 
   const run = (key, fn) => async () => {
     setBusy(key);
@@ -42,25 +74,50 @@ export function SignInPage() {
     }
   };
 
+  const submitAdminLogin = async (e) => {
+    e.preventDefault();
+    if (!adminUsername.trim() || !adminPassword || busy === 'admin') return;
+    setBusy('admin');
+    try {
+      await adminLogin({ username: adminUsername.trim(), password: adminPassword });
+      setAdminPassword('');
+      setAdminOpen(false);
+      navigate('/admin', { replace: true });
+    } catch (err) {
+      toast.error(err);
+      setBusy(null);
+    }
+  };
+
   return (
-    <div className="flex min-h-dvh flex-col bg-gradient-to-b from-brand-600 via-brand-700 to-ink-950 px-5 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-[calc(env(safe-area-inset-top)+2rem)] text-white md:justify-center md:py-12">
+    <div className="flex min-h-dvh flex-col bg-gradient-to-b from-brand-600 via-brand-700 to-ink-950 px-5 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-[calc(env(safe-area-inset-top)+1.5rem)] text-white md:justify-center md:py-12">
+      <div className="mx-auto mb-4 flex w-full max-w-sm items-center justify-between md:max-w-md">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-xs font-medium text-white/85 ring-1 ring-inset ring-white/15 transition hover:bg-white/20 hover:text-white"
+        >
+          <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
+          <span>{t('landing.backHome')}</span>
+        </Link>
+        <button
+          type="button"
+          onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}
+          className="inline-flex h-8 items-center gap-1 rounded-full bg-white/15 px-3 text-xs font-semibold text-white ring-1 ring-inset ring-white/20 transition hover:bg-white/25"
+        >
+          <Languages className="h-3.5 w-3.5" />
+          <span>{lang === 'ar' ? 'EN' : 'عربي'}</span>
+        </button>
+      </div>
+
       <div className="mx-auto flex w-full max-w-sm flex-1 flex-col md:max-w-md md:flex-initial md:rounded-3xl md:bg-white/10 md:p-8 md:shadow-2xl md:ring-1 md:ring-white/15 md:backdrop-blur-md">
-        <div className="flex items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2.5">
-            <img src="/favicon.svg" alt="" className="h-10 w-10 rounded-xl ring-2 ring-white/20" />
-            <span className="text-xl font-bold tracking-tight">DevSync</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}
-            className="inline-flex h-8 items-center gap-1 rounded-full bg-white/15 px-3 text-xs font-semibold text-white ring-1 ring-inset ring-white/20 transition hover:bg-white/25"
-          >
-            <Languages className="h-3.5 w-3.5" />
-            <span>{lang === 'ar' ? 'EN' : 'عربي'}</span>
-          </button>
+        <div className="flex items-center gap-2.5">
+          <img src="/favicon.svg" alt="" className="h-10 w-10 rounded-xl ring-2 ring-white/20" />
+          <span className="font-display text-xl font-bold tracking-tight">DevSync</span>
         </div>
-        <h1 className="mt-10 text-[2rem] font-bold leading-tight tracking-tight">{t('signin.headline')}</h1>
-        <p className="mt-3 text-white/70">{t('signin.sub')}</p>
+
+        <h1 className="mt-8 font-display text-[2rem] font-bold leading-tight tracking-tight">{t('signin.headline')}</h1>
+        <p className="mt-3 text-white/75">{t('signin.sub')}</p>
+
         {inviteCode && (
           <div className="mt-6 flex items-center gap-3 rounded-2xl bg-white/15 p-3.5 ring-1 ring-inset ring-white/25">
             <KeyRound className="h-5 w-5 shrink-0 text-amber-300" />
@@ -72,6 +129,7 @@ export function SignInPage() {
             </div>
           </div>
         )}
+
         <ul className="mt-8 space-y-3">
           {FEATURES.map(({ icon: Icon, key }) => (
             <li key={key} className="flex items-center gap-3 text-sm text-white/90">
@@ -84,7 +142,13 @@ export function SignInPage() {
         </ul>
 
         <div className="mt-auto space-y-3 pt-10">
-          <Button size="lg" variant="secondary" className="w-full !text-ink-900" loading={busy === 'google'} onClick={run('google', signInWithGoogle)}>
+          <Button
+            size="lg"
+            variant="secondary"
+            className="w-full !text-ink-900"
+            loading={busy === 'google'}
+            onClick={run('google', signInWithGoogle)}
+          >
             {busy !== 'google' && <GoogleIcon />} {t('signin.google')}
           </Button>
           <div className="flex gap-2">
@@ -94,7 +158,14 @@ export function SignInPage() {
               placeholder={t('signin.namePlaceholder')}
               className="h-12 min-w-0 flex-1 rounded-2xl bg-white/10 px-4 text-sm text-white ring-1 ring-inset ring-white/20 placeholder:text-white/50 focus:outline-none focus:ring-2 focus:ring-white/60"
             />
-            <Button size="lg" variant="ghost" icon={UserRound} className="!text-white ring-1 ring-inset ring-white/20 hover:!bg-white/10" loading={busy === 'guest'} onClick={run('guest', () => signInAsGuest(guestName.trim() || 'Guest'))}>
+            <Button
+              size="lg"
+              variant="ghost"
+              icon={UserRound}
+              className="!text-white ring-1 ring-inset ring-white/20 hover:!bg-white/10"
+              loading={busy === 'guest'}
+              onClick={run('guest', () => signInAsGuest(guestName.trim() || 'Guest'))}
+            >
               {t('signin.guest')}
             </Button>
           </div>
@@ -103,6 +174,87 @@ export function SignInPage() {
           </p>
         </div>
       </div>
+
+      {/* Subtle, low-profile Admin entry link at the very bottom */}
+      <div className="mt-6 text-center">
+        <button
+          type="button"
+          onClick={() => setAdminOpen(true)}
+          className="text-[11px] font-medium text-white/35 transition hover:text-white/70 focus:outline-none"
+        >
+          {t('admin.entryLink')}
+        </button>
+      </div>
+
+      {/* Super Admin Sign-In Sheet/Modal */}
+      <Sheet
+        open={adminOpen}
+        onClose={closeAdminModal}
+        title={t('admin.modalTitle')}
+        subtitle={t('admin.modalSub')}
+        footer={
+          <Button
+            type="submit"
+            form="super-admin-login-form"
+            size="lg"
+            variant="dark"
+            icon={ShieldAlert}
+            className="w-full"
+            loading={busy === 'admin'}
+            disabled={!adminUsername.trim() || !adminPassword}
+          >
+            {t('admin.signInBtn')}
+          </Button>
+        }
+      >
+        <form id="super-admin-login-form" onSubmit={submitAdminLogin} className="space-y-4">
+          {!isFirebaseConfigured && (
+            <div className="rounded-2xl bg-amber-50 p-3 text-xs text-amber-800 ring-1 ring-inset ring-amber-200">
+              {t('admin.localHint')}
+            </div>
+          )}
+
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-ink-600">
+              {t('admin.username')}
+            </span>
+            <input
+              autoFocus
+              required
+              autoComplete="username"
+              value={adminUsername}
+              onChange={(e) => setAdminUsername(e.target.value)}
+              placeholder={t('admin.usernamePlaceholder')}
+              className="h-12 w-full rounded-xl border-0 bg-ink-50 px-4 text-sm text-ink-900 ring-1 ring-inset ring-ink-200 placeholder:text-ink-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500"
+            />
+          </label>
+
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-ink-600">
+              {t('admin.password')}
+            </span>
+            <div className="relative">
+              <input
+                required
+                type={showAdminPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                value={adminPassword}
+                onChange={(e) => setAdminPassword(e.target.value)}
+                placeholder={t('admin.passwordPlaceholder')}
+                className="h-12 w-full rounded-xl border-0 bg-ink-50 pe-11 ps-4 text-sm text-ink-900 ring-1 ring-inset ring-ink-200 placeholder:text-ink-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+              <button
+                type="button"
+                onClick={() => setShowAdminPassword((v) => !v)}
+                aria-label={showAdminPassword ? 'Hide password' : 'Show password'}
+                className="absolute inset-y-0 end-0 flex items-center px-3.5 text-ink-400 hover:text-ink-700"
+              >
+                {showAdminPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+          </label>
+        </form>
+      </Sheet>
     </div>
   );
 }

@@ -7,14 +7,24 @@ import { filterAvailableRepos, lockRepoInTx, wipeWorkspaceFeed } from './repoLoc
 import { normalizeGithubEvent } from './shared/github-events.js';
 import { getMasterRepo, masterRepoFields } from './shared/master-repo.js';
 import { ADMIN_ROLES, ALL_ROLES, MAX_LEAD_DEVS, TECH_ROLES, countLeadDevs, validateRoleAssignment } from './shared/roles.js';
+import { canAddWorkspaceMember, normalizeAccountStatus, resolveEffectivePlan } from './shared/plans.js';
 import { createSampleEvent } from './shared/sample-events.js';
 import { ALLOW_SIMULATION, GEMINI_API_KEY, GITHUB_APP_ID, GITHUB_APP_SLUG, GITHUB_PRIVATE_KEY, STATE_SECRET } from './config.js';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 
+async function assertCallerActive(uid) {
+  const userSnap = await db.doc(`users/${uid}`).get();
+  if (userSnap.exists && normalizeAccountStatus(userSnap.data()?.status) === 'suspended') {
+    throw new HttpsError('permission-denied', 'Your account has been suspended');
+  }
+  return userSnap;
+}
+
 async function requireMember(request, workspaceId, roles) {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in first');
   if (typeof workspaceId !== 'string' || !ID.test(workspaceId)) throw new HttpsError('invalid-argument', 'Invalid workspace');
+  await assertCallerActive(request.auth.uid);
   const ref = db.doc(`workspaces/${workspaceId}`);
   const snap = await ref.get();
   const role = snap.data()?.members?.[request.auth.uid];
@@ -172,6 +182,7 @@ export const joinWorkspace = onCall(opts, async (request) => {
   if (!isShort && !isLegacy) throw new HttpsError('invalid-argument', 'That invite code is not valid');
 
   const { uid, token } = request.auth;
+  const callerSnap = await assertCallerActive(uid);
 
   if (isShort) {
     const inviteRef = db.doc(`invites/${code}`);
@@ -188,6 +199,11 @@ export const joinWorkspace = onCall(opts, async (request) => {
       if (!wsSnap.exists) throw new HttpsError('not-found', 'Workspace no longer exists');
       const ws = wsSnap.data();
       if (!ws.members?.[uid]) {
+        const ownerSnap = ws.ownerId ? await tx.get(db.doc(`users/${ws.ownerId}`)) : null;
+        const wsPlan = resolveEffectivePlan(ws.plan, ownerSnap?.data()?.plan);
+        if (!canAddWorkspaceMember(wsPlan, Object.keys(ws.members || {}).length)) {
+          throw new HttpsError('failed-precondition', 'This Free workspace has reached its 3-member limit (Pro — Coming Soon)');
+        }
         if (assignedRole === 'lead_dev' && countLeadDevs(ws.members) >= MAX_LEAD_DEVS) {
           throw new HttpsError('failed-precondition', `This workspace already has ${MAX_LEAD_DEVS} Lead Developers`);
         }
@@ -206,7 +222,14 @@ export const joinWorkspace = onCall(opts, async (request) => {
       if (assignedRole === 'owner') {
         tx.update(inviteRef, { usedBy: uid });
       }
-      tx.set(db.doc(`users/${uid}`), { workspaceIds: FieldValue.arrayUnion(wsRef.id) }, { merge: true });
+      tx.set(
+        db.doc(`users/${uid}`),
+        {
+          workspaceIds: FieldValue.arrayUnion(wsRef.id),
+          ...(!callerSnap.exists ? { plan: 'free', status: 'active', createdAt: FieldValue.serverTimestamp() } : {}),
+        },
+        { merge: true },
+      );
     });
     return { workspaceId: wsRef.id, role: assignedRole };
   }
@@ -217,6 +240,11 @@ export const joinWorkspace = onCall(opts, async (request) => {
   await db.runTransaction(async (tx) => {
     const ws = (await tx.get(wsRef)).data();
     if (!ws.members?.[uid]) {
+      const ownerSnap = ws.ownerId ? await tx.get(db.doc(`users/${ws.ownerId}`)) : null;
+      const wsPlan = resolveEffectivePlan(ws.plan, ownerSnap?.data()?.plan);
+      if (!canAddWorkspaceMember(wsPlan, Object.keys(ws.members || {}).length)) {
+        throw new HttpsError('failed-precondition', 'This Free workspace has reached its 3-member limit (Pro — Coming Soon)');
+      }
       tx.update(wsRef, {
         [`members.${uid}`]: 'developer',
         [`profiles.${uid}`]: { name: token.name || 'Developer', title: '', whatsapp: '', email: token.email || '' },
@@ -227,7 +255,14 @@ export const joinWorkspace = onCall(opts, async (request) => {
         joinedAt: FieldValue.serverTimestamp(),
       });
     }
-    tx.set(db.doc(`users/${uid}`), { workspaceIds: FieldValue.arrayUnion(wsRef.id) }, { merge: true });
+    tx.set(
+      db.doc(`users/${uid}`),
+      {
+        workspaceIds: FieldValue.arrayUnion(wsRef.id),
+        ...(!callerSnap.exists ? { plan: 'free', status: 'active', createdAt: FieldValue.serverTimestamp() } : {}),
+      },
+      { merge: true },
+    );
   });
   return { workspaceId: wsRef.id, role: 'developer' };
 });

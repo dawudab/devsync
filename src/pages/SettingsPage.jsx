@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Copy, Check, LogOut, RotateCcw, Users, Trash2, Link as LinkIcon, Building2, UserPlus, Share2, Languages, User, Phone, Mail, MessageCircle, ShieldCheck, Sparkles, Eye, EyeOff } from 'lucide-react';
+import { Copy, Check, LogOut, RotateCcw, Users, Trash2, Link as LinkIcon, Building2, UserPlus, Share2, Languages, User, Phone, Mail, MessageCircle, ShieldCheck, Sparkles, Eye, EyeOff, Lock } from 'lucide-react';
 import { backend } from '@/lib/data';
 import { ROLES, SELF_ASSIGNABLE_ROLES, MAX_LEAD_DEVS, countLeadDevs, roleMeta } from '@/lib/constants';
 import { invitableRoles } from '@shared/roles.js';
@@ -9,6 +9,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { useToast } from '@/context/ToastContext';
+import { usePlan } from '@/hooks/usePlan';
 import { useInvites } from '@/hooks/useWorkspaceData';
 import { useWorkspacePresence, PresenceBadge } from '@/hooks/usePresence';
 import { PageHeader } from '@/components/layout/AppShell';
@@ -46,6 +47,7 @@ const GITHUB_ERRORS = {
 export function SettingsPage() {
   const { user, signOut, updateUserProfile } = useAuth();
   const { workspaces, workspace, workspaceId, role, isOwner, isLeadDev, isAdmin, isDeveloper, switchWorkspace } = useWorkspace();
+  const { effectivePlan, canInviteMoreMembers } = usePlan();
   const { lang, setLang, t } = useLanguage();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
@@ -258,6 +260,9 @@ export function SettingsPage() {
               <p className="truncate text-sm font-semibold text-ink-900">{profile.displayName || user?.displayName || 'Member'}</p>
               <div className="mt-1 flex flex-wrap items-center gap-2">
                 {role && <Badge tone={roleMeta(role).tone}>{t(`role.${role}`)}</Badge>}
+                <Badge tone={effectivePlan === 'free' ? 'ink' : 'brand'}>
+                  {t('plan.currentPlan')}: {t(`plan.${effectivePlan}`)}
+                </Badge>
                 <PresenceBadge presence={user?.uid ? presenceByUid[user.uid] : null} />
               </div>
             </div>
@@ -584,34 +589,51 @@ export function SettingsPage() {
       >
         {canInvite && (
           <div className="mb-5 space-y-3 rounded-2xl bg-ink-50 p-3.5 ring-1 ring-inset ring-ink-100">
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={effectiveInviteRole}
-                onChange={(e) => setInviteRole(e.target.value)}
-                className="h-10 min-w-0 max-w-full flex-1 rounded-xl border-0 bg-white px-3 text-sm font-medium text-ink-800 ring-1 ring-inset ring-ink-200 focus:outline-none focus:ring-2 focus:ring-brand-500"
-              >
-                {allowedInviteRoles.includes('developer') && <option value="developer">{t('settings.roleOptionDev')}</option>}
-                {allowedInviteRoles.includes('lead_dev') && (
-                  <option value="lead_dev" disabled={leadDevLimitReached}>
-                    {t('settings.roleOptionLeadDev')} {leadDevLimitReached ? `(${t('settings.leadDevLimitReached')})` : ''}
-                  </option>
-                )}
-                {allowedInviteRoles.includes('team_member') && <option value="team_member">{t('settings.roleOptionTeam')}</option>}
-                {allowedInviteRoles.includes('investor') && <option value="investor">{t('settings.roleOptionInvestor')}</option>}
-                {allowedInviteRoles.includes('owner') && (
-                  <option value="owner">{hasOwner ? t('settings.roleOptionCoOwner') : t('settings.roleOptionOwner')}</option>
-                )}
-              </select>
-              <Button
-                size="sm"
-                icon={UserPlus}
-                loading={savingKey?.startsWith('inv-')}
-                disabled={effectiveInviteRole === 'lead_dev' && leadDevLimitReached}
-                onClick={() => createInvite(effectiveInviteRole)}
-              >
-                {t('settings.newInvite')}
-              </Button>
-            </div>
+            {!canInviteMoreMembers ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-3.5 ring-1 ring-inset ring-ink-200">
+                <div className="flex items-start gap-2.5">
+                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600 ring-1 ring-brand-200">
+                    <Lock className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p className="text-xs font-bold text-ink-900">{t('plan.memberLimitTitle')}</p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-ink-500">{t('plan.memberLimitDesc')}</p>
+                  </div>
+                </div>
+                <Badge tone="brand" icon={Lock}>
+                  {t('plan.proComingSoonBadge')}
+                </Badge>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={effectiveInviteRole}
+                  onChange={(e) => setInviteRole(e.target.value)}
+                  className="h-10 min-w-0 max-w-full flex-1 rounded-xl border-0 bg-white px-3 text-sm font-medium text-ink-800 ring-1 ring-inset ring-ink-200 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                >
+                  {allowedInviteRoles.includes('developer') && <option value="developer">{t('settings.roleOptionDev')}</option>}
+                  {allowedInviteRoles.includes('lead_dev') && (
+                    <option value="lead_dev" disabled={leadDevLimitReached}>
+                      {t('settings.roleOptionLeadDev')} {leadDevLimitReached ? `(${t('settings.leadDevLimitReached')})` : ''}
+                    </option>
+                  )}
+                  {allowedInviteRoles.includes('team_member') && <option value="team_member">{t('settings.roleOptionTeam')}</option>}
+                  {allowedInviteRoles.includes('investor') && <option value="investor">{t('settings.roleOptionInvestor')}</option>}
+                  {allowedInviteRoles.includes('owner') && (
+                    <option value="owner">{hasOwner ? t('settings.roleOptionCoOwner') : t('settings.roleOptionOwner')}</option>
+                  )}
+                </select>
+                <Button
+                  size="sm"
+                  icon={UserPlus}
+                  loading={savingKey?.startsWith('inv-')}
+                  disabled={effectiveInviteRole === 'lead_dev' && leadDevLimitReached}
+                  onClick={() => createInvite(effectiveInviteRole)}
+                >
+                  {t('settings.newInvite')}
+                </Button>
+              </div>
+            )}
 
             {invites.length > 0 && (
               <ul className="space-y-2">
@@ -816,19 +838,24 @@ export function SettingsPage() {
                 </button>
               ))}
             </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={RotateCcw}
-              onClick={() => {
-                if (window.confirm('Reset all demo data in this browser?')) {
-                  backend.resetDemo();
-                  toast.success('Demo data reset');
-                }
-              }}
-            >
-              {t('settings.resetDemo')}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={RotateCcw}
+                onClick={() => {
+                  if (window.confirm('Reset all demo data in this browser?')) {
+                    backend.resetDemo();
+                    toast.success('Demo data reset');
+                  }
+                }}
+              >
+                {t('settings.resetDemo')}
+              </Button>
+              <Button variant="ghost" size="sm" icon={LogOut} onClick={signOut}>
+                {t('settings.signOut')}
+              </Button>
+            </div>
           </div>
         ) : (
           <div className="space-y-2">
