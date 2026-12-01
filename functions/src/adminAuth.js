@@ -143,7 +143,17 @@ export const adminLogin = onCall(
     }
 
     await clearRateLimit(ipKey);
-    const token = await adminAuth.createCustomToken(SUPER_ADMIN_UID, { admin: true });
-    return { token };
+    try {
+      const token = await adminAuth.createCustomToken(SUPER_ADMIN_UID, { admin: true });
+      return { token };
+    } catch (err) {
+      if (err?.code === 'auth/insufficient-permission') {
+        throw new HttpsError(
+          'failed-precondition',
+          'Missing IAM permission iam.serviceAccounts.signBlob. Grant "Service Account Token Creator" to 35183856258-compute@developer.gserviceaccount.com in Google Cloud IAM.',
+        );
+      }
+      throw err;
+    }
   },
 );

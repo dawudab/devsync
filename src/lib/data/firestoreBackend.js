@@ -137,9 +137,9 @@ export function createFirestoreBackend() {
         await cred.user.getIdToken(true);
         return { ok: true };
       } catch (err) {
-        if (err?.code === 'functions/internal' || err?.code === 'functions/not-found') {
+        if (err?.code === 'functions/not-found') {
           throw new Error(
-            'Admin login Cloud Function is not reachable. Deploy functions & set ADMIN_PASSWORD secret (see functions/.env.example).',
+            'Admin login Cloud Function is not deployed yet. Run firebase deploy --only functions.',
           );
         }
         throw err;
