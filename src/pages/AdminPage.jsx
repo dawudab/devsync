@@ -252,10 +252,10 @@ export function AdminPage() {
       <header className="sticky top-0 z-30 border-b border-ink-200/80 bg-white/90 backdrop-blur-lg">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
-            <img src="/favicon.svg" alt="DevSync" className="h-9 w-9 rounded-xl shadow-sm" />
+            <img src="/favicon.svg" alt="DevBrief" className="h-9 w-9 rounded-xl shadow-sm" />
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="font-display text-base font-bold text-ink-900">DevSync</span>
+                <span className="font-display text-base font-bold text-ink-900">DevBrief</span>
                 <Badge tone="brand" icon={ShieldCheck}>
                   {t('admin.badge')}
                 </Badge>

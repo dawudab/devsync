@@ -11,7 +11,7 @@ import { cn, formatDateTime } from '@/lib/utils';
 const PERMISSIONS = [
   { icon: Eye, text: 'Read-only access to code & commit history' },
   { icon: GitPullRequest, text: 'Read pull requests to explain merged work' },
-  { icon: ShieldCheck, text: 'No write access — DevSync can never change your code' },
+  { icon: ShieldCheck, text: 'No write access — DevBrief can never change your code' },
 ];
 
 function RepoPicker({ repos, selectedId, onSelect, busyId, disabled }) {
@@ -76,7 +76,7 @@ export function GitHubConnection() {
     setConnecting(true);
     try {
       const { redirected } = await backend.startGithubInstall(workspaceId);
-      if (!redirected) toast.success('DevSync GitHub App installed');
+      if (!redirected) toast.success('DevBrief GitHub App installed');
     } catch (e) {
       toast.error(e);
     } finally {
@@ -160,7 +160,7 @@ export function GitHubConnection() {
             <h3 className="font-semibold text-ink-900">Connect your master repository</h3>
             <p className="text-sm text-ink-500">
               {canManage
-                ? 'Install the DevSync GitHub App and lock 1 public or private repository to this workspace.'
+                ? 'Install the DevBrief GitHub App and lock 1 public or private repository to this workspace.'
                 : 'No master repository is connected yet. Only a Lead Developer can connect GitHub.'}
             </p>
           </div>

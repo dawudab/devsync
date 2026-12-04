@@ -77,7 +77,7 @@ export async function shareInvite({ inviterName, role, businessName, inviteCode 
   const text = formatInviteMessage({ inviterName, role, businessName, inviteCode });
   if (typeof navigator !== 'undefined' && navigator.share) {
     try {
-      await navigator.share({ title: `Join ${businessName || 'DevSync'}`, text });
+      await navigator.share({ title: `Join ${businessName || 'DevBrief'}`, text });
       return 'shared';
     } catch (err) {
       if (err?.name === 'AbortError') return 'cancelled';

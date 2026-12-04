@@ -134,7 +134,7 @@ const DICT = {
     'feed.inWorks': 'In the works',
     'feed.openRequests': 'Open requests',
     'feed.connectGithubTitle': 'Connect your GitHub repository',
-    'feed.connectGithubDesc': 'Install the DevSync GitHub App so code pushes and PRs appear in the workspace feed automatically.',
+    'feed.connectGithubDesc': 'Install the DevBrief GitHub App so code pushes and PRs appear in the workspace feed automatically.',
     'feed.connectGithubBtn': 'Connect GitHub',
     'feed.waitingDevTitle': 'Waiting for developer connection',
     'feed.waitingDevDesc': 'Once your developer connects the project repository, plain-English updates will appear here automatically.',
@@ -282,7 +282,7 @@ const DICT = {
     'settings.language': 'Language',
     'settings.languageDesc': 'Choose your preferred interface language.',
     'settings.github': 'GitHub',
-    'settings.githubDesc': 'DevSync listens to your repository through a secure GitHub App.',
+    'settings.githubDesc': 'DevBrief listens to your repository through a secure GitHub App.',
     'settings.businessProfile': 'Business profile',
     'settings.businessProfileDesc': 'Displayed on your executive dashboard.',
     'settings.bizNameLabel': 'Business name',
@@ -292,9 +292,9 @@ const DICT = {
     'settings.links': 'Live & Preview Links',
     'settings.linksDesc': 'Pinned at the top of your Feed for one-tap testing.',
     'settings.customAi': 'AI Breakdown Provider',
-    'settings.customAiDesc': 'Use your own AI API key to translate GitHub commits, or leave on Default to use DevSync AI.',
+    'settings.customAiDesc': 'Use your own AI API key to translate GitHub commits, or leave on Default to use DevBrief AI.',
     'settings.aiProvider': 'Provider',
-    'settings.aiDefaultOption': 'DevSync Default AI (Gemini)',
+    'settings.aiDefaultOption': 'DevBrief Default AI (Gemini)',
     'settings.aiOpenAiOption': 'OpenAI (GPT)',
     'settings.aiAnthropicOption': 'Anthropic (Claude)',
     'settings.aiGeminiOption': 'Google Gemini (Custom Key)',
@@ -306,7 +306,7 @@ const DICT = {
     'settings.aiSave': 'Save AI settings',
     'settings.aiReset': 'Use default AI',
     'settings.aiSaved': 'AI settings updated',
-    'settings.aiResetDone': 'Switched back to DevSync Default AI',
+    'settings.aiResetDone': 'Switched back to DevBrief Default AI',
     'settings.prodUrl': 'Live Production App URL',
     'settings.stagingUrl': 'Staging / Test Preview URL',
     'settings.designUrl': 'Design / Reference URL',
@@ -382,7 +382,7 @@ const DICT = {
 
     // Suspended Account Screen
     'suspended.title': 'Account Suspended',
-    'suspended.desc': 'Your DevSync account has been suspended by a platform administrator. Access to workspaces and project data is currently disabled.',
+    'suspended.desc': 'Your DevBrief account has been suspended by a platform administrator. Access to workspaces and project data is currently disabled.',
     'suspended.hint': 'If you believe this was done in error, please reach out to your organization or platform support.',
     'suspended.signOut': 'Sign Out',
 
@@ -439,7 +439,7 @@ const DICT = {
     'landing.how.s1Desc': 'The Lead Developer creates an isolated tenant workspace, installs the GitHub App on a public or private repository, and sends a role-locked invite to the Business Owner.',
     'landing.how.s2Tag': 'Step 02 · Automatic AI Translation',
     'landing.how.s2Title': 'Every push or PR becomes plain business language',
-    'landing.how.s2Desc': 'Whenever code ships, DevSync translates commits and diffs into clear business impact, risk level, and plain-language highlights—in English and Arabic.',
+    'landing.how.s2Desc': 'Whenever code ships, DevBrief translates commits and diffs into clear business impact, risk level, and plain-language highlights—in English and Arabic.',
     'landing.how.s3Tag': 'Step 03 · Mobile Review & Approval',
     'landing.how.s3Title': 'Owners approve releases & request changes on mobile',
     'landing.how.s3Desc': 'Founders and clients review updates from their phone, react, comment under updates, sign off on shipments, and submit structured change requests—zero GitHub account needed.',
@@ -449,7 +449,7 @@ const DICT = {
     'landing.vision.title': 'Closing the trust gap between builders and business owners',
     'landing.vision.lead': 'Software projects rarely fail because of code alone—they stall when founders feel in the dark and developers spend hours translating technical work into status updates.',
     'landing.vision.p1': 'Non-technical founders and agency clients don’t want to read pull request diffs, commit hashes, or CI logs—they want clarity: What shipped today? Is it live? What needs my review?',
-    'landing.vision.p2': 'DevSync gives every business a calm, private, mobile-first command center where real GitHub progress speaks the owner’s language automatically—building trust on every single commit.',
+    'landing.vision.p2': 'DevBrief gives every business a calm, private, mobile-first command center where real GitHub progress speaks the owner’s language automatically—building trust on every single commit.',
     'landing.vision.v1Title': 'Radical Clarity, Zero Jargon',
     'landing.vision.v1Desc': 'Commits are translated into customer outcomes, business value, and scope—not file paths.',
     'landing.vision.v2Title': 'Strict Tenant Isolation',
@@ -489,7 +489,7 @@ const DICT = {
 
     // Landing Page — Footer
     'landing.footer.tagline': 'Private AI-powered workspaces connecting business owners and software teams.',
-    'landing.footer.rights': '© {year} DevSync. Built for clarity.',
+    'landing.footer.rights': '© {year} DevBrief. Built for clarity.',
     'landing.backHome': 'Back to Home',
 
     // Super Admin Auth & Panel
@@ -686,7 +686,7 @@ const DICT = {
     'feed.inWorks': 'قيد التنفيذ',
     'feed.openRequests': 'الطلبات المفتوحة',
     'feed.connectGithubTitle': 'اربط مستودع GitHub الخاص بك',
-    'feed.connectGithubDesc': 'ثبّت تطبيق DevSync على GitHub لتظهر التحديثات وطلبات الدمج تلقائياً في مساحة العمل.',
+    'feed.connectGithubDesc': 'ثبّت تطبيق DevBrief على GitHub لتظهر التحديثات وطلبات الدمج تلقائياً في مساحة العمل.',
     'feed.connectGithubBtn': 'ربط GitHub',
     'feed.waitingDevTitle': 'بانتظار ربط المطور للمستودع',
     'feed.waitingDevDesc': 'بمجرد أن يربط مطوّرك مستودع المشروع، ستظهر هنا ملخصات التحديثات بلغة واضحة تلقائياً.',
@@ -834,7 +834,7 @@ const DICT = {
     'settings.language': 'اللغة',
     'settings.languageDesc': 'اختر لغة الواجهة المفضلة لديك.',
     'settings.github': 'GitHub',
-    'settings.githubDesc': 'يتابع DevSync مستودعك البرمجي عبر تطبيق GitHub آمن.',
+    'settings.githubDesc': 'يتابع DevBrief مستودعك البرمجي عبر تطبيق GitHub آمن.',
     'settings.businessProfile': 'ملف النشاط التجاري',
     'settings.businessProfileDesc': 'يظهر في لوحة القيادة التنفيذية.',
     'settings.bizNameLabel': 'اسم النشاط التجاري',
@@ -844,9 +844,9 @@ const DICT = {
     'settings.links': 'روابط المعاينة والموقع المباشر',
     'settings.linksDesc': 'مثبتة في أعلى صفحة التحديثات للاختبار السريع.',
     'settings.customAi': 'مزوّد الذكاء الاصطناعي للشرح',
-    'settings.customAiDesc': 'أضف مفتاح API الخاص بك لترجمة تحديثات GitHub، أو اتركه على الافتراضي لاستخدام ذكاء DevSync.',
+    'settings.customAiDesc': 'أضف مفتاح API الخاص بك لترجمة تحديثات GitHub، أو اتركه على الافتراضي لاستخدام ذكاء DevBrief.',
     'settings.aiProvider': 'المزوّد',
-    'settings.aiDefaultOption': 'ذكاء DevSync الافتراضي (Gemini)',
+    'settings.aiDefaultOption': 'ذكاء DevBrief الافتراضي (Gemini)',
     'settings.aiOpenAiOption': 'OpenAI (GPT)',
     'settings.aiAnthropicOption': 'Anthropic (Claude)',
     'settings.aiGeminiOption': 'Google Gemini (مفتاح خاص)',
@@ -858,7 +858,7 @@ const DICT = {
     'settings.aiSave': 'حفظ إعدادات الذكاء الاصطناعي',
     'settings.aiReset': 'استخدام الذكاء الافتراضي',
     'settings.aiSaved': 'تم تحديث إعدادات الذكاء الاصطناعي',
-    'settings.aiResetDone': 'تمت العودة إلى ذكاء DevSync الافتراضي',
+    'settings.aiResetDone': 'تمت العودة إلى ذكاء DevBrief الافتراضي',
     'settings.prodUrl': 'رابط التطبيق المباشر (Production)',
     'settings.stagingUrl': 'رابط النسخة التجريبية (Staging)',
     'settings.designUrl': 'رابط التصميم / المرجع (Figma)',
@@ -934,7 +934,7 @@ const DICT = {
 
     // Suspended Account Screen (AR)
     'suspended.title': 'تم تعليق الحساب',
-    'suspended.desc': 'تم تعليق حسابك في DevSync من قِبل إدارة المنصة. الوصول إلى مساحات العمل وبيانات المشاريع متوقف حالياً.',
+    'suspended.desc': 'تم تعليق حسابك في DevBrief من قِبل إدارة المنصة. الوصول إلى مساحات العمل وبيانات المشاريع متوقف حالياً.',
     'suspended.hint': 'إذا كنت تعتقد أن هذا الإجراء تم عن طريق الخطأ، يرجى التواصل مع مسؤول مؤسستك أو دعم المنصة.',
     'suspended.signOut': 'تسجيل الخروج',
 
@@ -983,7 +983,7 @@ const DICT = {
     'landing.mockup.s2B3': 'يساهم في رفع معدل إتمام الشراء عبر تقليل خطوات إدخال البيانات.',
 
     // Landing Page — How It Works (AR)
-    'landing.how.badge': 'كيف يعمل DevSync',
+    'landing.how.badge': 'كيف يعمل DevBrief',
     'landing.how.title': 'من رفع الكود إلى اعتماد العميل في ثلاث خطوات',
     'landing.how.sub': 'وداعاً لرسائل الحالة اليدوية ولقطات الشاشة المبعثرة وشاشات GitHub المعقدة.',
     'landing.how.s1Tag': 'الخطوة 01 · عزل وربط المستودع',
@@ -1001,7 +1001,7 @@ const DICT = {
     'landing.vision.title': 'سد فجوة الثقة والتواصل بين أصحاب الأعمال والمطورين',
     'landing.vision.lead': 'نادراً ما تتعثر المشاريع البرمجية بسبب الكود وحده — بل تتعثر عندما يشعر صاحب العمل بالغموض ويقضي المطور ساعات في كتابة تقارير الحالة.',
     'landing.vision.p1': 'المؤسسون والعملاء غير التقنيين لا يريدون قراءة رموز الـ Commits أو سجلات الخوادم، بل يريدون إجابات واضحة: ماذا أُطلق اليوم؟ هل يعمل الآن؟ وما الذي يحتاج لمراجعتي؟',
-    'landing.vision.p2': 'يمنح DevSync كل نشاط تجاري مركز قيادة هادئاً وخاصاً ومصمماً للجوال يتحدث لغة الأعمال تلقائياً مع كل التزام برمجي، مما يبني الثقة المستمرة.',
+    'landing.vision.p2': 'يمنح DevBrief كل نشاط تجاري مركز قيادة هادئاً وخاصاً ومصمماً للجوال يتحدث لغة الأعمال تلقائياً مع كل التزام برمجي، مما يبني الثقة المستمرة.',
     'landing.vision.v1Title': 'وضوح تام بلا مصطلحات معقدة',
     'landing.vision.v1Desc': 'تُترجم التغييرات البرمجية إلى نتائج ملموسة للعملاء وقيمة تجارية واضحة.',
     'landing.vision.v2Title': 'عزل صارم لكل مساحة عمل',
@@ -1041,7 +1041,7 @@ const DICT = {
 
     // Landing Page — Footer (AR)
     'landing.footer.tagline': 'مساحات عمل خاصة مدعومة بالذكاء الاصطناعي تربط أصحاب الأعمال بفرق التطوير.',
-    'landing.footer.rights': '© {year} DevSync. صُمم من أجل الوضوح.',
+    'landing.footer.rights': '© {year} DevBrief. صُمم من أجل الوضوح.',
     'landing.backHome': 'العودة للرئيسية',
 
     // Super Admin Auth & Panel (AR)

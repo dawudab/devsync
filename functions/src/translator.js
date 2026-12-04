@@ -40,7 +40,7 @@ async function callOpenAICompatible(prompt, { apiKey, model, endpointUrl, temper
       temperature,
       response_format: { type: 'json_object' },
       messages: [
-        { role: 'system', content: 'You are DevSync. Respond strictly with valid JSON matching the requested schema.' },
+        { role: 'system', content: 'You are DevBrief. Respond strictly with valid JSON matching the requested schema.' },
         { role: 'user', content: `${prompt}${JSON_CONTRACT}` },
       ],
     }),

@@ -112,7 +112,7 @@ export function SignInPage() {
       <div className="mx-auto flex w-full max-w-sm flex-1 flex-col md:max-w-md md:flex-initial md:rounded-3xl md:bg-white/10 md:p-8 md:shadow-2xl md:ring-1 md:ring-white/15 md:backdrop-blur-md">
         <div className="flex items-center gap-2.5">
           <img src="/favicon.svg" alt="" className="h-10 w-10 rounded-xl ring-2 ring-white/20" />
-          <span className="font-display text-xl font-bold tracking-tight">DevSync</span>
+          <span className="font-display text-xl font-bold tracking-tight">DevBrief</span>
         </div>
 
         <h1 className="mt-8 font-display text-[2rem] font-bold leading-tight tracking-tight">{t('signin.headline')}</h1>

@@ -592,7 +592,7 @@ export function buildTranslationPrompt(change, { maxDiffChars = 12000 } = {}) {
     .join('\n');
   const stats = change.stats || {};
   const diff = change.diffExcerpt ? String(change.diffExcerpt).slice(0, maxDiffChars) : '(not available)';
-  return `You are DevSync, an assistant that explains software changes to non-technical small-business owners in both English and Arabic.
+  return `You are DevBrief, an assistant that explains software changes to non-technical small-business owners in both English and Arabic.
 
 Rules:
 - Write in plain, everyday language for someone with zero programming knowledge.

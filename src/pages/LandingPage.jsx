@@ -160,8 +160,8 @@ export function LandingPage() {
       <header className="sticky top-0 z-40 border-b border-ink-200/70 bg-white/85 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <a href="#" className="flex items-center gap-2.5">
-            <img src="/favicon.svg" alt="DevSync" className="h-9 w-9 rounded-xl shadow-sm" />
-            <span className="font-display text-lg font-bold tracking-tight text-ink-900">DevSync</span>
+            <img src="/favicon.svg" alt="DevBrief" className="h-9 w-9 rounded-xl shadow-sm" />
+            <span className="font-display text-lg font-bold tracking-tight text-ink-900">DevBrief</span>
           </a>
 
           <nav className="hidden items-center gap-1 lg:flex" aria-label="Landing navigation">
@@ -487,8 +487,8 @@ export function LandingPage() {
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-6 px-4 sm:flex-row sm:px-6">
           <div className="flex flex-col items-center gap-2 sm:items-start">
             <div className="flex items-center gap-2">
-              <img src="/favicon.svg" alt="DevSync" className="h-7 w-7 rounded-lg" />
-              <span className="font-display text-base font-bold text-ink-900">DevSync</span>
+              <img src="/favicon.svg" alt="DevBrief" className="h-7 w-7 rounded-lg" />
+              <span className="font-display text-base font-bold text-ink-900">DevBrief</span>
             </div>
             <p className="text-center text-xs text-ink-500 sm:text-start">{t('landing.footer.tagline')}</p>
           </div>

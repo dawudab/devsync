@@ -80,7 +80,7 @@ export function OnboardingPage() {
             <ArrowLeft className="h-5 w-5 rtl:rotate-180" />
           </button>
         ) : (
-          <img src="/favicon.svg" alt="DevSync" className="h-9 w-9 rounded-xl" />
+          <img src="/favicon.svg" alt="DevBrief" className="h-9 w-9 rounded-xl" />
         )}
         <div className="flex items-center gap-2">
           <button

@@ -27,7 +27,7 @@ export function WorkspaceSwitcher() {
             <Lock className="h-3 w-3" /> {t('workspace.private')}
           </span>
           <span className="flex items-center gap-1 truncate text-[15px] font-semibold leading-tight text-ink-900">
-            <span className="truncate">{workspace?.name || 'DevSync'}</span>
+            <span className="truncate">{workspace?.name || 'DevBrief'}</span>
             <ChevronDown className="h-4 w-4 shrink-0 text-ink-400 transition group-hover:text-ink-600" />
           </span>
         </span>

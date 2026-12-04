@@ -35,7 +35,7 @@ const appUrl = (path = '/') => (typeof window !== 'undefined' ? `${window.locati
 
 /** Pre-formatted share message for a feed update. */
 export function formatUpdateShare(update, workspaceName, lang = 'en') {
-  const name = workspaceName || 'DevSync';
+  const name = workspaceName || 'DevBrief';
   const summary = localizedSummary(update?.summary, update, lang);
   const headline = summary?.headline || update?.commits?.[0]?.message?.split('\n')[0] || 'New update';
   const bullets = (summary?.bullets || []).slice(0, 4).map((b) => `• ${b}`);
@@ -47,9 +47,9 @@ export function formatUpdateShare(update, workspaceName, lang = 'en') {
 /** Pre-formatted share message for a change request / suggestion. */
 export function formatTicketShare(ticket, workspaceName) {
   const label = ticket?.kind === 'suggestion' ? 'Suggestion' : 'Change request';
-  const subject = `[${workspaceName || 'DevSync'}] ${label} #${ticket?.number ?? ''}: ${ticket?.title || ''}`;
+  const subject = `[${workspaceName || 'DevBrief'}] ${label} #${ticket?.number ?? ''}: ${ticket?.title || ''}`;
   const body = [
-    `${workspaceName || 'DevSync'} — ${label} #${ticket?.number ?? ''}`,
+    `${workspaceName || 'DevBrief'} — ${label} #${ticket?.number ?? ''}`,
     '',
     ticket?.title || '',
     ticket?.description ? `\n${ticket.description}` : '',
