@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Lock,
@@ -19,6 +19,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useToast } from '@/context/ToastContext';
 import { Button } from '@/components/ui/Button';
 import { Sheet } from '@/components/ui/Sheet';
+import { isAuthPopupDismissed } from '@/lib/utils';
 
 const FEATURES = [
   { icon: Sparkles, key: 'signin.f1' },
@@ -48,6 +49,14 @@ export function SignInPage() {
   const [busy, setBusy] = useState(null);
   const [guestName, setGuestName] = useState('');
 
+  useEffect(() => {
+    const onPageShow = (e) => {
+      if (e.persisted) setBusy(null);
+    };
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, []);
+
   // Super Admin login modal state (zero hardcoded credentials in frontend)
   const [adminOpen, setAdminOpen] = useState(() => params.get('admin') === '1');
   const [adminUsername, setAdminUsername] = useState('');
@@ -69,6 +78,10 @@ export function SignInPage() {
     try {
       await fn();
     } catch (e) {
+      if (isAuthPopupDismissed(e)) {
+        setBusy(null);
+        return;
+      }
       toast.error(e);
       setBusy(null);
     }

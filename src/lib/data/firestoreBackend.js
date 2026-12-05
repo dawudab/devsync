@@ -78,6 +78,17 @@ function listen(q, cb, onError) {
   );
 }
 
+function shouldUseRedirectAuth() {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  const isMobileUa = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+  const isIpadDesktopUa = /Macintosh/i.test(ua) && navigator.maxTouchPoints > 1;
+  const isStandalone =
+    (typeof window !== 'undefined' && window.matchMedia?.('(display-mode: standalone)').matches) ||
+    navigator.standalone === true;
+  return isMobileUa || isIpadDesktopUa || isStandalone;
+}
+
 export function createFirestoreBackend() {
   const { auth, db, functions } = getFirebase();
   const call = async (name, data) => (await httpsCallable(functions, name)(data)).data;
@@ -87,7 +98,9 @@ export function createFirestoreBackend() {
     mode: 'firebase',
 
     onAuthChange(cb) {
-      getRedirectResult(auth).catch(() => {});
+      getRedirectResult(auth).catch((err) => {
+        console.warn('[DevSync] Google redirect sign-in failed', err);
+      });
       return onAuthStateChanged(auth, async (u) => {
         if (!u) {
           cb(null);
@@ -108,6 +121,11 @@ export function createFirestoreBackend() {
 
     async signInWithGoogle() {
       const provider = new GoogleAuthProvider();
+      // Mobile browsers and iOS in-app webviews often close or block popups before OAuth completes.
+      if (shouldUseRedirectAuth()) {
+        await signInWithRedirect(auth, provider);
+        return;
+      }
       try {
         await signInWithPopup(auth, provider);
       } catch (err) {

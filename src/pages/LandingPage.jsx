@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Sparkles,
@@ -20,7 +20,7 @@ import { useToast } from '@/context/ToastContext';
 import { InteractiveDemoMockup } from '@/components/landing/InteractiveDemoMockup';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
-import { cn } from '@/lib/utils';
+import { cn, isAuthPopupDismissed } from '@/lib/utils';
 
 const CURRENT_YEAR = new Date().getFullYear();
 
@@ -43,13 +43,21 @@ export function LandingPage() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
 
+  useEffect(() => {
+    const onPageShow = (e) => {
+      if (e.persisted) setSigningIn(false);
+    };
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, []);
+
   const handleGoogleStart = async () => {
     setSigningIn(true);
     try {
       await signInWithGoogle();
     } catch (err) {
       setSigningIn(false);
-      if (err?.code === 'auth/popup-closed-by-user') return;
+      if (isAuthPopupDismissed(err)) return;
       toast.error(err);
       navigate('/signin');
     }

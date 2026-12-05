@@ -86,3 +86,7 @@ export async function shareInvite({ inviterName, role, businessName, inviteCode 
   await navigator.clipboard.writeText(text);
   return 'copied';
 }
+
+export function isAuthPopupDismissed(err) {
+  return err?.code === 'auth/popup-closed-by-user' || err?.code === 'auth/cancelled-popup-request';
+}
